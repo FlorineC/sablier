@@ -41,3 +41,12 @@ export function messagePage(title, text, status = 400) {
   return new Response(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)}</title><style>${CSS}</style></head><body><main><h1>${escape(title)}</h1><p>${escape(text)}</p></main></body></html>`,
     { status, headers: { "Content-Type": "text/html; charset=utf-8", "X-Frame-Options": "DENY", "Content-Security-Policy": "frame-ancestors 'none'" } });
 }
+
+export function checkPage(checks) {
+  const allOk = checks.every((c) => c.ok);
+  const rows = checks.map((c) => `<li class="${c.ok ? "ok" : "ko"}"><strong>${c.ok ? "✓" : "✗"} ${escape(c.label)}</strong><br>${escape(c.detail)}</li>`).join("");
+  return new Response(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vérification du connecteur</title><style>${CSS}
+ul.checks{list-style:none;padding:0}ul.checks li{border:1px solid #ccc;border-radius:10px;padding:10px 12px;margin:8px 0}ul.checks li.ok{border-color:#2e7d32}ul.checks li.ko{border-color:#b3261e;background:#fdeceb}</style></head><body><main>
+<h1>Vérification du connecteur Sablier</h1><p>${allOk ? "Tout est en ordre : connecte Sablier depuis Claude." : "Corrige ce qui est marqué ✗, redéploie (npx wrangler deploy), puis recharge cette page."}</p><ul class="checks">${rows}</ul></main></body></html>`,
+    { status: allOk ? 200 : 500, headers: { "Content-Type": "text/html; charset=utf-8", "X-Frame-Options": "DENY", "Content-Security-Policy": "frame-ancestors 'none'", "Cache-Control": "no-store" } });
+}

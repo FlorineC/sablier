@@ -65,21 +65,72 @@ const AUTH_MESSAGES = {
 };
 
 // ---------------------------------------------------------------- connexion
+// Configuration incomplète (valeurs d'exemple laissées dans wrangler.jsonc) : message précis, sans appeler Google.
+export function configProblem(cfg) {
+  if (!cfg.apiKey || /REMPLACE/i.test(cfg.apiKey)) return "Configuration du connecteur : FIREBASE_API_KEY n'est pas rempli dans wrangler.jsonc (valeur apiKey de ta configuration Firebase), puis redéploie.";
+  if (!/^AIza[0-9A-Za-z_-]{30,}$/.test(cfg.apiKey)) return "Configuration du connecteur : FIREBASE_API_KEY ne ressemble pas à une clé Firebase (elle commence par « AIza »). Recopie la valeur apiKey, puis redéploie.";
+  if (!cfg.projectId || /REMPLACE/i.test(cfg.projectId)) return "Configuration du connecteur : FIREBASE_PROJECT_ID n'est pas rempli dans wrangler.jsonc (valeur projectId), puis redéploie.";
+  if (cfg.referer && !/^https:\/\/[^/]+\//.test(cfg.referer)) return "Configuration du connecteur : SABLIER_REFERER doit être l'adresse complète de ton site, avec la barre finale (ex. https://moi.github.io/).";
+  return null;
+}
+// Erreur renvoyée par Google → explication en français, avec le code pour s'y retrouver.
+export function explainAuthError(data, cfg) {
+  const err = (data && data.error) || {};
+  const raw = String(err.message || "UNKNOWN");
+  const code = raw.split(/[ :]/)[0];
+  const all = raw + " " + JSON.stringify(err.details || err.errors || "");
+  if (AUTH_MESSAGES[code]) return { code, message: AUTH_MESSAGES[code] };
+  if (/API_KEY_HTTP_REFERRER_BLOCKED|referer/i.test(all)) return { code: "REFERER_BLOCKED", message: cfg.referer
+    ? `Ta clé d'API Firebase est limitée à certains sites et « ${cfg.referer} » (SABLIER_REFERER) n'en fait pas partie : mets exactement l'adresse autorisée dans la clé, puis redéploie.`
+    : "Ta clé d'API Firebase est limitée à certains sites (référents HTTP) : mets l'adresse de ton site GitHub Pages dans SABLIER_REFERER (ex. https://moi.github.io/), puis redéploie." };
+  if (/API_KEY_INVALID|API key not valid/i.test(all)) return { code: "API_KEY_INVALID", message: "Google refuse FIREBASE_API_KEY : recopie exactement la valeur apiKey de ta configuration Firebase, puis redéploie." };
+  if (/API_KEY_SERVICE_BLOCKED|are blocked/i.test(all)) return { code: "API_BLOCKED", message: "Ta clé d'API Firebase n'autorise pas « Identity Toolkit API » : ajoute-la dans les restrictions d'API de la clé (Google Cloud → Identifiants)." };
+  if (code === "CONFIGURATION_NOT_FOUND") return { code, message: "Firebase Authentication n'est pas activé pour ce projet, ou FIREBASE_API_KEY et FIREBASE_PROJECT_ID viennent de deux projets différents." };
+  if (code === "OPERATION_NOT_ALLOWED" || code === "PASSWORD_LOGIN_DISABLED") return { code, message: "La connexion par e-mail et mot de passe n'est pas activée dans Firebase Authentication (Méthodes de connexion)." };
+  if (code === "PROJECT_NOT_FOUND") return { code, message: "Projet Firebase introuvable : vérifie FIREBASE_PROJECT_ID." };
+  return { code, message: `Connexion refusée par Firebase (${code}).` };
+}
+
 export async function signIn(cfg, email, password, fetchImpl = fetch) {
-  const r = await fetchImpl(`${cfg.identityUrl}/v1/accounts:signInWithPassword?key=${encodeURIComponent(cfg.apiKey)}`, {
-    method: "POST",
-    headers: keyHeaders(cfg, { "Content-Type": "application/json" }),
-    body: JSON.stringify({ email, password, returnSecureToken: true }),
-  });
+  const problem = configProblem(cfg);
+  if (problem) throw new FirebaseError("CONFIG", problem);
+  let r;
+  try {
+    r = await fetchImpl(`${cfg.identityUrl}/v1/accounts:signInWithPassword?key=${encodeURIComponent(cfg.apiKey)}`, {
+      method: "POST",
+      headers: keyHeaders(cfg, { "Content-Type": "application/json" }),
+      body: JSON.stringify({ email, password, returnSecureToken: true }),
+    });
+  } catch {
+    throw new FirebaseError("NETWORK", "Firebase est injoignable depuis le connecteur pour le moment : réessaie dans un instant.");
+  }
   const data = await r.json().catch(() => ({}));
   if (!r.ok) {
-    const code = String((data.error && data.error.message) || "UNKNOWN").split(" ")[0];
-    const msg = AUTH_MESSAGES[code] || (/API_KEY|referer|blocked/i.test(code + JSON.stringify(data))
-      ? "La clé d'API Firebase refuse le connecteur : vérifie SABLIER_REFERER ou les restrictions de la clé."
-      : "Connexion impossible pour le moment.");
-    throw new FirebaseError(code, msg);
+    const { code, message } = explainAuthError(data, cfg);
+    throw new FirebaseError(code, message);
   }
   return { uid: data.localId, email: data.email, idToken: data.idToken, refreshToken: data.refreshToken, expiresIn: Number(data.expiresIn) || 3600 };
+}
+
+// Vérification de la configuration (aucun secret affiché) : valeurs remplies, clé acceptée par Google, stockage.
+export async function selfCheck(env, origin, fetchImpl = fetch) {
+  const cfg = firebaseConfig(env);
+  const checks = [];
+  const problem = configProblem(cfg);
+  checks.push({ ok: !problem, label: "Valeurs Firebase dans wrangler.jsonc", detail: problem || `Projet « ${cfg.projectId} »${cfg.referer ? `, site ${cfg.referer}` : ""}.` });
+  checks.push({ ok: !!env.OAUTH_KV, label: "Stockage des connexions (KV OAUTH_KV)", detail: env.OAUTH_KV ? "Branché." : "Absent : crée-le (npx wrangler kv namespace create OAUTH_KV) et mets son id dans wrangler.jsonc." });
+  if (!problem) {
+    // Un compte qui n'existe pas : Google doit répondre « identifiants incorrects » si tout est bien configuré.
+    try {
+      await signIn(cfg, "verification-connecteur@example.com", "pas-un-vrai-mot-de-passe", fetchImpl);
+      checks.push({ ok: true, label: "Connexion à Firebase Authentication", detail: "Acceptée." });
+    } catch (e) {
+      const fine = e instanceof FirebaseError && /incorrect/i.test(e.message);
+      checks.push({ ok: fine, label: "Connexion à Firebase Authentication", detail: fine ? "La clé est acceptée et la connexion par e-mail fonctionne." : e.message });
+    }
+  }
+  checks.push({ ok: true, label: "Adresse à donner à Claude", detail: `${origin}/mcp` });
+  return checks;
 }
 
 // Jeton d'identité à partir du jeton de rafraîchissement (mis en cache par utilisatrice).

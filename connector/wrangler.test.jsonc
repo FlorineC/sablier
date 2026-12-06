@@ -5,7 +5,7 @@
   "compatibility_date": "2026-11-01",
   "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "test" }],
   "vars": {
-    "FIREBASE_API_KEY": "cle-test",
+    "FIREBASE_API_KEY": "AIzaSyTest-000000000000000000000000000",
     "FIREBASE_PROJECT_ID": "projet-test",
     "SABLIER_REFERER": "https://florine.github.io/",
     "TZ_NAME": "Europe/Paris",

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import * as C from "../../docs/core.js";
-import { toFields, fromFields, firestoreStore, signIn, idTokenFor, _clearTokenCache, firebaseConfig } from "../src/firebase.js";
+import { toFields, fromFields, firestoreStore, signIn, idTokenFor, _clearTokenCache, firebaseConfig, configProblem, explainAuthError, selfCheck } from "../src/firebase.js";
 import { todayAt, nextAt, fmtTime } from "../src/time.js";
 import { runTool, TOOLS } from "../src/tools.js";
 import { handleRpc, handleMcpHttp, TOOLS as ALL_TOOLS } from "../src/mcp.js";
@@ -79,7 +79,7 @@ test("firestoreStore : transaction, document absent, relance sur conflit, refus"
   await assert.rejects(denied.read(), /règles Firestore/);
 });
 test("connexion Firebase : erreurs en français, Referer, cache du jeton", async () => {
-  const cfg = firebaseConfig({ FIREBASE_API_KEY: "k", FIREBASE_PROJECT_ID: "p", SABLIER_REFERER: "https://moi.github.io/", IDENTITY_URL: "https://id", SECURETOKEN_URL: "https://st" });
+  const cfg = firebaseConfig({ FIREBASE_API_KEY: "AIzaSyA-1234567890abcdefghijklmnopqrstu", FIREBASE_PROJECT_ID: "p", SABLIER_REFERER: "https://moi.github.io/", IDENTITY_URL: "https://id", SECURETOKEN_URL: "https://st" });
   const seen = [];
   const fake = async (url, init) => {
     seen.push({ url, referer: init.headers.Referer });
@@ -98,6 +98,33 @@ test("connexion Firebase : erreurs en français, Referer, cache du jeton", async
   assert.equal(await idTokenFor(cfg, { uid: "u1", refreshToken: "R1" }, fake, NOW + 60_000), "ID2");
   assert.equal(seen.filter((x) => x.url.startsWith("https://st")).length, 1, "jeton réutilisé");
   assert.ok(seen.every((x) => x.referer === "https://moi.github.io/"), "en-tête Referer pour une clé limitée aux sites");
+});
+
+test("connexion qui échoue : la cause exacte est expliquée (configuration, clé limitée, projet, méthode)", async () => {
+  const env = { FIREBASE_API_KEY: "AIzaSyA-1234567890abcdefghijklmnopqrstu", FIREBASE_PROJECT_ID: "sablier-flo", IDENTITY_URL: "https://id" };
+  assert.match(configProblem(firebaseConfig({ ...env, FIREBASE_API_KEY: "REMPLACE_PAR_TON_API_KEY" })), /FIREBASE_API_KEY n'est pas rempli/);
+  assert.match(configProblem(firebaseConfig({ ...env, FIREBASE_API_KEY: "k" })), /commence par « AIza »/);
+  assert.match(configProblem(firebaseConfig({ ...env, FIREBASE_PROJECT_ID: "REMPLACE_PAR_TON_PROJECT_ID" })), /FIREBASE_PROJECT_ID/);
+  assert.match(configProblem(firebaseConfig({ ...env, SABLIER_REFERER: "moi.github.io" })), /SABLIER_REFERER/);
+  assert.equal(configProblem(firebaseConfig(env)), null);
+  const cfg = firebaseConfig(env);
+  const referer = { error: { code: 403, message: "Requests from referer <empty> are blocked.", status: "PERMISSION_DENIED", details: [{ reason: "API_KEY_HTTP_REFERRER_BLOCKED" }] } };
+  assert.match(explainAuthError(referer, cfg).message, /SABLIER_REFERER/);
+  assert.match(explainAuthError({ error: { message: "API key not valid. Please pass a valid API key." } }, cfg).message, /recopie/);
+  assert.match(explainAuthError({ error: { message: "CONFIGURATION_NOT_FOUND" } }, cfg).message, /Authentication n'est pas activé|deux projets/);
+  assert.match(explainAuthError({ error: { message: "OPERATION_NOT_ALLOWED" } }, cfg).message, /e-mail et mot de passe/);
+  assert.match(explainAuthError({ error: { message: "WEIRD_THING" } }, cfg).message, /WEIRD_THING/);
+  // à la connexion : la page dit exactement quoi corriger
+  await assert.rejects(signIn(firebaseConfig({ ...env, FIREBASE_API_KEY: "REMPLACE_PAR_TON_API_KEY" }), "a@b.fr", "x", async () => { throw new Error("pas d'appel"); }), /n'est pas rempli/);
+  await assert.rejects(signIn(cfg, "a@b.fr", "x", async () => new Response(JSON.stringify(referer), { status: 403 })), /SABLIER_REFERER/);
+  await assert.rejects(signIn(cfg, "a@b.fr", "x", async () => { throw new TypeError("fetch failed"); }), /injoignable/);
+  // page /verification
+  const good = await selfCheck({ ...env, OAUTH_KV: {} }, "https://c.example", async () => new Response(JSON.stringify({ error: { message: "INVALID_LOGIN_CREDENTIALS" } }), { status: 400 }));
+  assert.ok(good.every((c) => c.ok), JSON.stringify(good));
+  const bad = await selfCheck({ ...env }, "https://c.example", async () => new Response(JSON.stringify(referer), { status: 403 }));
+  assert.deepEqual(bad.filter((c) => !c.ok).map((c) => c.label), ["Stockage des connexions (KV OAUTH_KV)", "Connexion à Firebase Authentication"]);
+  const tpl = await selfCheck({ FIREBASE_API_KEY: "REMPLACE_PAR_TON_API_KEY", FIREBASE_PROJECT_ID: "x", OAUTH_KV: {} }, "https://c.example");
+  assert.equal(tpl[0].ok, false);
 });
 
 // ---------------------------------------------------------------- heures

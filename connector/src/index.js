@@ -5,9 +5,9 @@
 import { OAuthProvider, AuthorizationError, CimdFetchError } from "@cloudflare/workers-oauth-provider";
 import * as C from "../../docs/core.js";
 import emojiData from "../../docs/vendor/emoji-fr.json";
-import { firebaseConfig, signIn, idTokenFor, firestoreStore, FirebaseError } from "./firebase.js";
+import { firebaseConfig, signIn, idTokenFor, firestoreStore, FirebaseError, selfCheck } from "./firebase.js";
 import { handleMcpHttp } from "./mcp.js";
-import { loginPage, messagePage } from "./page.js";
+import { loginPage, messagePage, checkPage } from "./page.js";
 
 C.registerEmojiData(emojiData);
 
@@ -82,7 +82,8 @@ const defaultHandler = {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/authorize") return authorize(request, env);
-    if (url.pathname === "/") return messagePage("Connecteur Sablier", "Ajoute l'adresse " + url.origin + "/mcp comme connecteur personnalisé dans Claude.", 200);
+    if (url.pathname === "/") return messagePage("Connecteur Sablier", "Ajoute l'adresse " + url.origin + "/mcp comme connecteur personnalisé dans Claude. En cas de souci de connexion : " + url.origin + "/verification", 200);
+    if (url.pathname === "/verification") return checkPage(await selfCheck(env, url.origin));
     return new Response("Not found", { status: 404 });
   },
 };

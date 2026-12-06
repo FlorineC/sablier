@@ -1,5 +1,5 @@
 {
- "ranAt": "2026-12-06T09:16:38.565Z",
+ "ranAt": "2026-12-06T11:51:10.008Z",
  "results": [
   {
    "specId": "L1",
@@ -49,6 +49,16 @@
   {
    "specId": "A6",
    "name": "réordonner par glisser-déposer dans la file",
+   "ok": true
+  },
+  {
+   "specId": "A6",
+   "name": "glisser seulement par la colonne de flèches : l'emoji ne déplace rien, la flèche glissée ne s'active pas",
+   "ok": true
+  },
+  {
+   "specId": "A3",
+   "name": "changer une durée sans effacer : tout est sélectionné en entrant dans le champ",
    "ok": true
   },
   {
@@ -208,7 +218,12 @@
   },
   {
    "specId": "G3",
-   "name": "le serveur fait foi : nouvelle version adoptée (même datée avant), écho ignoré",
+   "name": "version plus récente adoptée, plus ancienne et écho ignorés",
+   "ok": true
+  },
+  {
+   "specId": "G3",
+   "name": "une relecture qui arrive en retard ne fait pas réapparaître une tâche terminée",
    "ok": true
   },
   {

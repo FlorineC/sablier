@@ -54,6 +54,7 @@
             <svg class="clock-svg" id="nowClock" viewBox="0 0 240 240" aria-hidden="true">
               <g class="ring-g">
                 <circle class="ring-bg" cx="120" cy="120" r="108"></circle>
+                <defs><linearGradient id="ringGradNow" x1="0" y1="1" x2="1" y2="0"><stop offset="0" class="rg-a"></stop><stop offset="1" class="rg-b"></stop></linearGradient></defs>
                 <circle class="ring-progress" id="miniRing" cx="120" cy="120" r="108" transform="rotate(-90 120 120)"></circle>
               </g>
               <g class="pie-g">
@@ -233,6 +234,7 @@
         </svg>
         <svg class="ring-svg" id="focusRingSvg" viewBox="0 0 220 220" aria-hidden="true">
           <circle class="ring-bg" cx="110" cy="110" r="98"></circle>
+          <defs><linearGradient id="ringGradFocus" x1="0" y1="1" x2="1" y2="0"><stop offset="0" class="rg-a"></stop><stop offset="1" class="rg-b"></stop></linearGradient></defs>
           <circle class="ring-progress" id="ringProgress" cx="110" cy="110" r="98"></circle>
         </svg>
         <button type="button" class="focus-timer editable" id="focusTimer" title="Changer le temps restant" aria-label="Temps restant — modifier"></button>

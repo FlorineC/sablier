@@ -39,7 +39,13 @@ const MOCK_DB = ({ initial }) => {
     doc(p) {
       return {
         id: p.split("/").pop(), path: p,
-        get: async () => { window.__dbReads++; return snap(p); },
+        get: async () => {
+          window.__dbReads++;
+          const r = snap(p), data = r.data(); // contenu figé au moment de la demande
+          const slow = window.__dbSlowNextGet; window.__dbSlowNextGet = 0;
+          if (slow) await new Promise((res) => setTimeout(res, slow));
+          return { ...r, data: () => (data === undefined ? undefined : JSON.parse(JSON.stringify(data))) };
+        },
         set: async (d) => { window.__dbWrites.push(JSON.parse(JSON.stringify(d))); docs.set(p, JSON.parse(JSON.stringify(d))); emit(p); },
         update: async () => {}, delete: async () => { docs.delete(p); emit(p); },
         onSnapshot(next) { const l = listeners.get(p) || []; l.push(next); listeners.set(p, l); setTimeout(() => next(snap(p)), 20); return () => {}; },
@@ -229,7 +235,7 @@ spec("A6", "réordonner par glisser-déposer dans la file", async () => {
   const p = await open();
   for (const t of ["A", "B", "C", "D"]) await add(p, t);
   await card(p, 1).evaluate((e) => e.scrollIntoView({ block: "center" }));
-  const handle = card(p, 0).locator(".drag-handle");
+  const handle = card(p, 0).locator(".move-col");
   const target = await card(p, 2).boundingBox();
   const hb = await handle.boundingBox();
   await p.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
@@ -237,6 +243,45 @@ spec("A6", "réordonner par glisser-déposer dans la file", async () => {
   await p.mouse.move(hb.x + 5, target.y + target.height - 4, { steps: 8 });
   await p.mouse.up();
   eq(await titlesOf(p), ["A", "C", "D", "B"]);
+  return p;
+});
+spec("A6", "glisser seulement par la colonne de flèches : l'emoji ne déplace rien, la flèche glissée ne s'active pas", async () => {
+  const p = await open();
+  for (const t of ["A", "B", "C", "D"]) await add(p, t);
+  // depuis l'emoji : la page défile normalement, rien ne bouge
+  const eb = await card(p, 0).locator(".task-emoji").boundingBox();
+  const target = await card(p, 2).boundingBox();
+  await p.mouse.move(eb.x + eb.width / 2, eb.y + eb.height / 2);
+  await p.mouse.down();
+  await p.mouse.move(eb.x + 5, target.y + target.height - 4, { steps: 8 });
+  await p.mouse.up();
+  eq(await titlesOf(p), ["A", "B", "C", "D"], "l'emoji ne sert pas à glisser");
+  await p.keyboard.press("Escape");
+  // depuis la flèche « Descendre » : la carte suit, et la flèche ne s'ajoute pas au déplacement
+  const db = await card(p, 0).locator("[data-action=down]").boundingBox();
+  await p.mouse.move(db.x + db.width / 2, db.y + db.height / 2);
+  await p.mouse.down();
+  await p.mouse.move(db.x + 5, target.y + target.height - 4, { steps: 8 });
+  await p.mouse.up();
+  await p.clock.runFor(500);
+  eq(await titlesOf(p), ["A", "C", "D", "B"]);
+  // un simple toucher sur une flèche fait toujours son action
+  await card(p, 0).locator("[data-action=down]").click();
+  eq(await titlesOf(p), ["A", "D", "C", "B"]);
+  // toucher l'emoji ouvre le sélecteur
+  await card(p, 0).locator(".task-emoji").click();
+  assert(await p.locator("#taskSheet").isVisible(), "sélecteur d'emoji");
+  return p;
+});
+spec("A3", "changer une durée sans effacer : tout est sélectionné en entrant dans le champ", async () => {
+  const p = await open();
+  await add(p, "A 10m"); await add(p, "B 10m");
+  await card(p, 0).locator(".task-dur").click();
+  await p.clock.runFor(50);
+  eq(await card(p, 0).locator(".task-dur").evaluate((e) => [e.selectionStart, e.selectionEnd, e.value.length]), [0, 5, 5]);
+  await p.keyboard.type("25");
+  await p.keyboard.press("Enter");
+  eq(await card(p, 0).locator(".task-dur").inputValue(), "25:00");
   return p;
 });
 spec("A6", "monter / descendre avec les flèches de la carte", async () => {
@@ -644,7 +689,7 @@ spec("G2", "base vide : l'état local y est écrit", async () => {
   eq(doc.lists[0].tasks.map((t) => t.title), ["Locale"]);
   return p;
 });
-spec("G3", "le serveur fait foi : nouvelle version adoptée (même datée avant), écho ignoré", async () => {
+spec("G3", "version plus récente adoptée, plus ancienne et écho ignorés", async () => {
   const p = await open({ db: { initial: null } });
   await add(p, "Locale");
   await p.clock.runFor(2000);
@@ -652,13 +697,29 @@ spec("G3", "le serveur fait foi : nouvelle version adoptée (même datée avant)
   await p.clock.runFor(2000);
   eq(await p.evaluate(() => window.__dbWrites.length), writes, "l'écho de sa propre écriture ne relance rien");
   const mk = (title, ts) => ({ version: 3, lists: [{ id: "main", name: "Ma liste", tasks: [{ id: "x" + ts, title, minutes: 5 }] }], updatedAtMs: ts, writer: "autre" });
-  await p.evaluate((d) => window.__dbPush(d), mk("Distant", 1)); // appareil à l'horloge en retard
+  await p.evaluate((d) => window.__dbPush(d), mk("Ancien", 1));
+  await p.clock.runFor(100);
+  eq(await titlesOf(p), ["Locale"]);
+  await p.evaluate((d) => window.__dbPush({ ...d, updatedAtMs: Date.now() + 5000 }), mk("Distant", 2));
   await p.clock.runFor(100);
   eq(await titlesOf(p), ["Distant"]);
-  await p.evaluate((d) => window.__dbPush({ ...d, updatedAtMs: Date.now() + 5000 }), mk("Encore", 2));
-  await p.clock.runFor(100);
-  eq(await titlesOf(p), ["Encore"]);
-  eq(await p.evaluate(() => window.__dbWrites.length), writes, "rien de réécrit");
+  return p;
+});
+spec("G3", "une relecture qui arrive en retard ne fait pas réapparaître une tâche terminée", async () => {
+  const t0 = T0.getTime();
+  const tk2 = (id, title) => ({ id, emoji: "🧠", title, minutes: 10, spentSec: 0 });
+  const initial = { version: 3, lists: [{ id: "main", name: "Ma liste", tasks: [tk2("a", "A"), tk2("b", "B"), tk2("c", "C")], active: null, alertedTaskId: null }],
+    currentListId: "main", later: [], done: [], trash: [], routines: [], settings: {}, updatedAtMs: t0 - 60000, writer: "pc" };
+  const p = await open({ db: { initial } });
+  await p.clock.runFor(1000);
+  await p.evaluate(() => { window.__dbSlowNextGet = 3000; }); // la prochaine relecture répondra dans 3 s, avec l'état d'avant
+  await p.evaluate(() => window.dispatchEvent(new Event("online")));
+  await card(p, 0).locator("[data-action=complete]").click(); // « B » terminée pendant ce temps
+  await p.clock.runFor(1000);
+  eq(await titlesOf(p), ["A", "C"]);
+  await p.clock.runFor(4000); // la réponse périmée arrive
+  eq(await titlesOf(p), ["A", "C"], "B ne réapparaît pas");
+  eq(await p.evaluate(() => window.__dbDoc().lists[0].tasks.map((t) => t.title)), ["A", "C"]);
   return p;
 });
 spec("G4", "données v2 de la base affichées dans « Ma liste »", async () => {
@@ -783,7 +844,7 @@ spec("A10", "glisser une tâche de la file sur « Maintenant » quand la liste t
   for (const t of ["A 10m", "B 10m", "C 10m"]) await add(p, t);
   await p.click("#nowToggle");
   await p.clock.runFor(30000);
-  await dragTo(p, card(p, 1).locator(".drag-handle"), p.locator("#nowCard"));
+  await dragTo(p, card(p, 1).locator(".move-col"), p.locator("#nowCard"));
   eq(await titlesOf(p), ["C", "A", "B"]);
   await p.clock.runFor(10000);
   eq(await text(p, "#nowLabel"), "En cours");
@@ -794,7 +855,7 @@ spec("A10", "glisser une tâche de la file sur « Maintenant » quand la liste t
 spec("A10", "glisser sur « Maintenant » sans minuteur : devient la prochaine", async () => {
   const p = await open();
   for (const t of ["A", "B", "C"]) await add(p, t);
-  await dragTo(p, card(p, 0).locator(".drag-handle"), p.locator("#nowCard"));
+  await dragTo(p, card(p, 0).locator(".move-col"), p.locator("#nowCard"));
   eq(await titlesOf(p), ["B", "A", "C"]);
   eq(await text(p, "#nowLabel"), "Prochaine");
   return p;
@@ -1176,7 +1237,8 @@ spec("A9", "disposition : ⤒/⤓ en colonne à gauche, actions libellées en ba
   assert(Math.max(...widths) - Math.min(...widths) <= 2, "actions de même largeur : " + widths.join(","));
   const bg = await c.locator(".quick-acts").evaluate((e) => getComputedStyle(e).backgroundColor);
   assert(bg === "rgba(0, 0, 0, 0)" || bg === "transparent", "pas de fond derrière les actions : " + bg);
-  eq(await c.locator(".drag-handle").evaluate((e) => e.classList.contains("task-emoji")), true, "on glisse par l'emoji");
+  eq(await c.locator(".move-col").evaluate((e) => getComputedStyle(e).touchAction), "none", "on glisse par la colonne de flèches");
+  assert(await c.locator(".task-emoji").evaluate((e) => getComputedStyle(e).touchAction !== "none"), "pas par l'emoji (la page défile)");
   eq(await p.locator("#taskList svg path[d^='M9 6h.01']").count(), 0, "plus de poignée à points");
   const tb = await c.locator(".task-title").boundingBox(), dur = await c.locator(".task-dur").boundingBox();
   assert(dur.y >= tb.y + tb.height - 4, "durée affichée sous le titre");
@@ -1847,7 +1909,7 @@ spec("A3", "durée prévue au format minuteur (heures dès 60 min) sur la carte 
 spec("A6", "glisser : la carte tenue suit le doigt en transparence, les autres s'animent", async () => {
   const p = await open();
   for (const t of ["H", "A", "B", "C", "D"]) await add(p, t + " 10m");
-  const h = card(p, 0).locator(".drag-handle");
+  const h = card(p, 0).locator(".move-col");
   await h.scrollIntoViewIfNeeded();
   const hb = await h.boundingBox();
   const b1 = await card(p, 1).boundingBox();
@@ -2097,7 +2159,7 @@ spec("A10", "glisser sur le champ d'ajout (au-dessus de la file) en fait aussi l
   const p = await open();
   for (const t of ["A", "B", "C"]) await add(p, t + " 10m");
   await p.click("#nowToggle");
-  await dragTo(p, card(p, 1).locator(".drag-handle"), p.locator("#quickAdd"));
+  await dragTo(p, card(p, 1).locator(".move-col"), p.locator("#quickAdd"));
   eq(await titlesOf(p), ["C", "A", "B"]);
   return p;
 });
@@ -2268,7 +2330,7 @@ spec("T3", "au doigt : toucher un jalon ouvre sa fiche (qui reste ouverte), Reti
   await p.locator("#dlRemove").tap();
   await p.clock.runFor(300);
   // même chose pour l'emoji d'une carte
-  await card(p, 0).locator(".drag-handle").tap();
+  await card(p, 0).locator(".task-emoji").tap();
   await p.clock.runFor(500);
   assert(await p.locator("#taskSheet").isVisible(), "le sélecteur d'emoji reste ouvert");
   return p;
@@ -2347,13 +2409,19 @@ spec("H4", "style visuel : rétro skeuomorphique et néobrutaliste (mémorisés,
   await p.selectOption("#setStyle", "skeuo");
   await p.selectOption("#setTheme", "light");
   await p.click("[data-tab=list]");
-  // le relief biseauté de Retroma : reflet en haut à gauche, ombre en bas à droite, sans flou ; contour fin ; cadres en creux
-  const key = await p.locator("#nowToggle").evaluate((e) => { const c = getComputedStyle(e); return { sh: c.boxShadow, bw: parseFloat(c.borderTopWidth), r: parseFloat(c.borderTopLeftRadius), w: e.offsetWidth }; });
-  assert((key.sh.match(/inset/g) || []).length === 2 && /-2\.1\d*px -2\.1\d*px 0px/.test(key.sh) && /\b2\.1\d*px 2\.1\d*px 0px/.test(key.sh), "biseau (reflet + ombre, sans flou) : " + key.sh);
-  assert(key.bw >= 1 && key.r < key.w / 2, "contour fin, coins arrondis : " + JSON.stringify(key));
-  eq(await p.locator("#nowCard").evaluate((e) => getComputedStyle(e).borderTopStyle), "groove", "volet dans un cadre en creux");
+  // skeuomorphisme : bouton bombé (dégradé + reflet en haut + ombre douce), cartes posées (ombre en plusieurs couches),
+  // cadran du minuteur creusé, interrupteurs à la place des cases
+  const key = await p.locator("#nowToggle").evaluate((e) => { const c = getComputedStyle(e); return { bg: c.backgroundImage, sh: c.boxShadow }; });
+  assert(/linear-gradient/.test(key.bg), "bouton bombé (dégradé) : " + key.bg);
+  assert(/inset/.test(key.sh) && /\d+px \d+px [1-9]\d*px/.test(key.sh), "reflet + ombre douce : " + key.sh);
+  const cardSh = await p.locator("#nowCard").evaluate((e) => getComputedStyle(e).boxShadow);
+  assert(cardSh.split(/,(?![^(]*\))/).length >= 3, "carte posée, ombre en plusieurs couches : " + cardSh);
+  const dial = await p.locator("#nowClockBox").evaluate((e) => getComputedStyle(e, "::before").boxShadow);
+  assert(/inset/.test(dial), "cadran creusé : " + dial);
+  await p.click("[data-tab=settings]");
   const sw = await p.locator("#setShowDone").evaluate((e) => getComputedStyle(e).appearance).catch(() => "");
   eq(sw, "none", "cases des réglages en interrupteurs");
+  await p.click("[data-tab=list]");
   await axe(p, "skeuomorphique clair");
   await p.click("[data-tab=settings]");
   await p.selectOption("#setTheme", "dark");
@@ -2379,6 +2447,13 @@ spec("H5", "harmonie : trois couleurs tirées de l'accent, choisies d'un geste, 
   assert(a1 !== a2 && a2 !== a3 && a1 !== a3, `trois couleurs : ${a1} ${a2} ${a3}`);
   const dots = await p.locator("#setHarmony [data-harmony=triadic] .hm-dots i").count();
   eq(dots, 3, "chaque choix montre ses trois couleurs");
+  // l'harmonie se voit : les cartes de la file alternent les couleurs, l'anneau passe d'une couleur à l'autre
+  await p.click("[data-tab=list]");
+  await add(p, "C 10m");
+  const tiles = await p.locator("#taskList .task-card .task-emoji").evaluateAll((els) => els.map((e) => getComputedStyle(e).backgroundColor));
+  assert(tiles.length >= 2 && tiles[0] !== tiles[1], "tuiles de couleurs différentes : " + tiles.join(" / "));
+  eq(await p.locator("#miniRing").evaluate((e) => getComputedStyle(e).stroke), 'url("#ringGradNow")', "anneau en dégradé");
+  await p.click("[data-tab=settings]");
   for (const [style, theme] of [["modern", "light"], ["skeuo", "dark"], ["brutal", "light"], ["brutal", "dark"], ["skeuo", "light"]]) {
     await p.selectOption("#setStyle", style); await p.selectOption("#setTheme", theme);
     await p.click("[data-tab=list]");

@@ -21,7 +21,7 @@ const mock = http.createServer(async (req, res) => {
   const J = (status, data) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(data)); };
   seen.push({ path: url.pathname, referer: req.headers.referer, auth: req.headers.authorization });
   if (url.pathname === "/v1/accounts:signInWithPassword") {
-    if (url.searchParams.get("key") !== "cle-test") return J(400, { error: { message: "API_KEY_INVALID" } });
+    if (url.searchParams.get("key") !== "AIzaSyTest-000000000000000000000000000") return J(400, { error: { message: "API_KEY_INVALID" } });
     const b = JSON.parse(body), u = users[b.email];
     if (!u || u.password !== b.password) return J(400, { error: { message: "INVALID_LOGIN_CREDENTIALS" } });
     return J(200, { localId: u.uid, email: b.email, idToken: "ID-" + u.uid, refreshToken: "RT-" + u.uid, expiresIn: "3600" });
@@ -82,6 +82,14 @@ const mcp = (method, params, token = tokens.access_token, id = 1) => fetch(`${BA
   body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
 });
 
+test("page /verification : tout est vert quand la configuration est bonne (aucun secret affiché)", async () => {
+  const r = await fetch(BASE + "/verification");
+  const html = await r.text();
+  assert.equal(r.status, 200, html);
+  assert.match(html, /Tout est en ordre/);
+  assert.match(html, /\/mcp/);
+  assert.ok(!html.includes("AIzaSyTest"), "la clé n'est pas affichée");
+});
 test("découverte : 401 qui pointe vers les métadonnées, puis serveur d'autorisation", async () => {
   const r = await fetch(`${BASE}/mcp`, { method: "POST", body: "{}" });
   assert.equal(r.status, 401);

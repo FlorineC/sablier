@@ -360,6 +360,9 @@ function onServerData(raw, fresh) {
   }
   const remote = C.normalizeState(raw);
   if (sameVersion(remote, base)) { if (dirty()) scheduleRemote(0); return; } // rien de neuf (ou écho)
+  // Réponse arrivée en retard (relecture lancée avant un envoi) : plus ancienne que la dernière connue, ignorée.
+  // Sans ce garde-fou, une tâche qu'on vient de terminer réapparaissait un instant.
+  if (base && remote.updatedAtMs < base.updatedAtMs) { if (dirty()) scheduleRemote(0); return; }
   if (!dirty()) {
     state = C.carryLocalFlags(state, remote);
   } else {
@@ -560,9 +563,10 @@ function setNotes(el, text) {
 function queueCard(t, i, n, minIdx) {
   const idx = i + 1; // position dans la liste (la tête est sur la carte « Maintenant »)
   const act = (action, ic, label, cls = "") => `<button data-action="${action}" class="${cls}" title="${label}">${icon(ic)}<span>${label}</span></button>`;
-  return `<li class="task-card" data-id="${esc(t.id)}">
+  // couleurs de l'harmonie en alternance d'une carte à l'autre (comme le cycle de couleurs de Retroma)
+  return `<li class="task-card tone-${((i + 1) % 3) + 1}" data-id="${esc(t.id)}">
   <span class="task-eta"></span>
-  <div class="move-col">
+  <div class="move-col" title="Glisser pour réordonner">
     <button data-action="top" title="En faire la tâche en cours" aria-label="Tout en haut : en faire la tâche en cours">${icon("top")}</button>
     <button data-action="up" title="Monter" aria-label="${idx <= minIdx ? "Monter : en faire la tâche en cours" : "Monter"}">${icon("up")}</button>
     <button data-action="down" title="Descendre" aria-label="Descendre"${idx >= n - 1 ? " disabled" : ""}>${icon("down")}</button>
@@ -570,7 +574,7 @@ function queueCard(t, i, n, minIdx) {
   </div>
   <div class="task-body">
     <div class="task-row">
-      <span class="task-emoji drag-handle" data-action="drag" title="Glisser pour réordonner" aria-label="Position ${i + 2} — glisser pour réordonner">${esc(t.emoji)}</span>
+      <button type="button" class="task-emoji" data-action="emoji" title="Changer l'emoji" aria-label="Changer l'emoji (position ${i + 2})">${esc(t.emoji)}</button>
       <div class="task-main">
         <input class="task-title" data-field="title" value="${esc(t.title)}" aria-label="Titre">
         <div class="task-meta">
@@ -1299,6 +1303,7 @@ $("taskList").addEventListener("click", (e) => {
   if (!b) return;
   const id = b.closest(".task-card").dataset.id;
   if (b.dataset.action === "play") { unlockAudio(); commit(C.startTask(state, cur().id, id, now())); }
+  if (b.dataset.action === "emoji") openTaskSheet(id, { emoji: true });
   if (b.dataset.action === "menu") openTaskSheet(id);
   if (b.dataset.action === "insert") { insertAfter = id; insertFocus = true; renderQueue(); }
   if (b.dataset.action === "top") promote(id);
@@ -1343,12 +1348,15 @@ $("taskList").addEventListener("focusout", () => { setTimeout(() => { if (render
 
 // glisser-déposer (souris, tactile, stylet)
 $("taskList").addEventListener("pointerdown", (e) => {
-  const h = e.target.closest(".drag-handle, .ms-main");
+  // On glisse une tâche par sa colonne de flèches (pas par l'emoji), un jalon par son corps.
+  const h = e.target.closest(".move-col, .ms-main");
   if (!h || e.button > 0) return;
   const li = h.closest(".task-card, .milestone");
+  const fromCol = h.classList.contains("move-col");
   drag = { li, pointerId: e.pointerId, y0: e.clientY, moved: false, grabDy: e.clientY - li.getBoundingClientRect().top,
-    startIndex: [...li.parentElement.children].indexOf(li), slop: e.pointerType === "mouse" ? 6 : 12 };
-  try { h.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    startIndex: [...li.parentElement.children].indexOf(li), slop: e.pointerType === "mouse" ? 6 : 12, fromCol };
+  // capture sur la flèche touchée : un simple toucher reste un clic sur cette flèche
+  try { (e.target.closest("button") || h).setPointerCapture(e.pointerId); } catch { /* ignore */ }
   e.preventDefault();
 });
 const reduceMotion = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1407,7 +1415,7 @@ function endDrag(e) {
   if (!drag || (e && e.pointerId !== drag.pointerId)) return;
   const l = cur();
   const ids = (l.tasks[0] ? [l.tasks[0].id] : []).concat([...$("taskList").querySelectorAll(".task-card")].map((x) => x.dataset.id));
-  const { li, promote, startIndex } = drag;
+  const { li, promote, startIndex, fromCol } = drag;
   const cancelled = !!e && e.type === "pointercancel";
   // un glisser qui ramène l'élément à sa place compte comme un simple toucher
   const moved = drag.moved && (promote || [...li.parentElement.children].indexOf(li) !== startIndex);
@@ -1426,12 +1434,24 @@ function endDrag(e) {
     if (!to || !commit(C.moveFinishBy(state, l.id, from, to))) render();
     return;
   }
-  if (!moved) { swallowNextClick(); openTaskSheet(li.dataset.id, { emoji: true }); return; } // toucher l'emoji = le changer
+  if (!moved) return; // simple toucher d'une flèche : son clic fait l'action
+  if (fromCol) swallowNextClick(); // le relâchement sur une flèche ne doit pas aussi la déclencher
   const next = promote ? C.promoteTask(state, l.id, li.dataset.id, now()) : C.reorderTasks(state, l.id, ids);
   if (!commit(next)) render();
 }
 window.addEventListener("pointerup", endDrag);
 window.addEventListener("pointercancel", endDrag);
+
+// Champs de durée : tout est sélectionné en entrant, on tape directement la nouvelle valeur (sans effacer).
+let justFocused = null;
+document.addEventListener("focusin", (e) => {
+  const el = e.target;
+  if (!(el instanceof HTMLInputElement) || !el.matches(".task-dur, .re-dur, .dur-input, input[inputmode=decimal]")) return;
+  justFocused = el;
+  setTimeout(() => { try { el.select(); } catch { /* ignore */ } }, 0);
+});
+// le relâchement du clic qui a donné le focus ne doit pas défaire la sélection
+document.addEventListener("mouseup", (e) => { if (justFocused && e.target === justFocused) e.preventDefault(); justFocused = null; }, true);
 
 // ------------------------------------------------------------ menu d'une tâche
 // Sélecteur d'emoji : ≈ 1 800 emojis (données françaises chargées à la demande), catégories, recherche, récents.
