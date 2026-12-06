@@ -1,6 +1,6 @@
 // Sablier — couche interface. Toute la logique métier est dans core.js (testée).
 import * as C from "./core.js";
-import { setupAlarms, syncAlarms, isNative, setupOngoing, syncOngoing, batteryStatus, openBatterySettings, keepAwake } from "./notify.js";
+import { setupAlarms, syncAlarms, isNative, setupOngoing, syncOngoing, batteryStatus, openBatterySettings, keepAwake, clearDelivered } from "./notify.js";
 
 const $ = (id) => document.getElementById(id);
 const LS_KEY = "sablier.v2"; // même clé qu'avant : les données locales existantes sont migrées
@@ -44,28 +44,23 @@ function icon(name) {
 }
 document.querySelectorAll("[data-icon]").forEach((el) => el.insertAdjacentHTML("afterbegin", icon(el.dataset.icon)));
 
-// Couleurs d'accentuation : [clair, clair doux, sombre, sombre doux, teinte]
-const ACCENT_COLORS = {
-  green: ["#2F6F52", "#DCEAE1", "#6FCB9A", "#1F3A2C", 150],
-  blue: ["#2B5FA8", "#DCE6F4", "#82B2F2", "#1D2F4A", 215],
-  violet: ["#6B4FB0", "#E7E0F6", "#B7A0F2", "#2E2548", 258],
-  pink: ["#B0407A", "#F6DDEA", "#F190C0", "#45223A", 328],
-  orange: ["#B4581A", "#F7E3D3", "#F2A262", "#47301C", 28],
-  red: ["#B23A3A", "#F6DADA", "#F08A8A", "#472222", 4],
-  teal: ["#1E7A7A", "#D6EEEE", "#6CCFCF", "#1A3B3B", 182],
-};
-const ACCENT_NAMES = { green: "Vert", blue: "Bleu", violet: "Violet", pink: "Rose", orange: "Orange", red: "Rouge", teal: "Sarcelle" };
-(() => {
-  const css = Object.entries(ACCENT_COLORS).map(([k, [l, ls, d, ds, hue]]) => {
-    const light = `--hue:${hue};--accent:${l};--accent-soft:${ls};--accent-ink:#FFFFFF;`;
-    const dark = `--hue:${hue};--accent:${d};--accent-soft:${ds};--accent-ink:#101114;`;
-    return `:root[data-accent="${k}"]{${light}}:root[data-theme="dark"][data-accent="${k}"]{${dark}}` +
-      `@media (prefers-color-scheme: dark){:root:not([data-theme="light"])[data-accent="${k}"]{${dark}}}`;
-  }).join("\n");
-  const st = document.createElement("style");
-  st.textContent = css;
-  document.head.appendChild(st);
-})();
+// Couleurs : palette calculée (C.palette) pour l'accent et l'harmonie choisis, injectée en variables CSS.
+const ACCENT_NAMES = { red: "Rouge", vermillion: "Vermillon", orange: "Orange", amber: "Ambre", yellow: "Jaune", lime: "Citron vert", green: "Vert", teal: "Sarcelle", cyan: "Cyan", blue: "Bleu", indigo: "Indigo", purple: "Pourpre", violet: "Violet", magenta: "Magenta", rose: "Rose", gray: "Gris" };
+const HARMONY_NAMES = { single: "Unie", analogous: "Analogue", "analogous-flip": "Analogue inversée", split: "Divisée", "split-flip": "Divisée inversée", triadic: "Triade", "triadic-flip": "Triade inversée", mono: "Monochrome", "mono-flip": "Mono inversée" };
+const paletteStyle = document.createElement("style");
+paletteStyle.id = "paletteVars";
+document.head.appendChild(paletteStyle);
+let paletteKey = "";
+function applyPalette(accent, harmony) {
+  const key = accent + "|" + harmony;
+  if (key === paletteKey) return;
+  paletteKey = key;
+  const vars = (p) => `--hue:${p.hue};--accent:${p.accent};--accent-soft:${p.soft};--accent-ink:${p.ink};--accent-pop:${p.pop};` +
+    `--accent-2:${p.accent2};--accent-2-soft:${p.soft2};--accent-2-pop:${p.pop2};--accent-3:${p.accent3};--accent-3-soft:${p.soft3};--accent-3-pop:${p.pop3};` +
+    `--paper:${p.paper};--paper-2:${p.paper2};--face:${p.face};--face-2:${p.face2};--face-3:${p.face3};--line:${p.line};--rule:${p.rule};--ink-t:${p.inkT};--muted-t:${p.mutedT};`;
+  const light = vars(C.palette(accent, harmony, false)), dark = vars(C.palette(accent, harmony, true));
+  paletteStyle.textContent = `:root{${light}}:root[data-theme="dark"]{${dark}}@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){${dark}}}`;
+}
 
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const now = () => Date.now();
@@ -142,7 +137,7 @@ function commit(next, opts = {}) {
     return true;
   }
   if (!opts.auto) next = markStarts(state, next);
-  state = C.stamp(next, now(), clientId);
+  state = C.commitStamp(state, next, now(), clientId); // daté après la version dont il part (horloges décalées)
   saveLocal();
   scheduleRemote();
   if (opts.toast) showToast(opts.toast, !!opts.undoable);
@@ -165,8 +160,27 @@ function markStarts(prev, next) {
 
 // ------------------------------------------------------------ synchro
 // Trois modes : base de l'artifact (dans Claude), Firestore (appli autonome avec compte), local seul.
-// Les deux bases exposent le même petit contrat : onSnapshot(next, err) et set(data).
+// Les deux bases exposent le même petit contrat : onSnapshot(next, err), fetch() → données du serveur,
+// transact(decide) : relit le serveur, decide(données) → { state, write }, écrit si write (G7).
+// Le serveur fait foi ; cet appareil garde la dernière version du serveur qu'il connaît (`base`) :
+// s'il a modifié quelque chose depuis et que le serveur a changé aussi, les deux sont fusionnés
+// (C.mergeStates) au lieu que l'un écrase l'autre.
 let docRef = null, remoteReady = false, writing = false, writeQueued = false, writeTimer = null, unsubRemote = null;
+let base = null, baseKey = null, pendingServer = null, retryTimer = null;
+const BASE_KEY = "sablier.syncBase";
+function loadBase(key) {
+  try {
+    const b = JSON.parse(localStorage.getItem(BASE_KEY));
+    if (b && b.key === key && b.state) return C.normalizeState(b.state);
+  } catch { /* rien d'enregistré */ }
+  return state; // première synchro de cet appareil avec cette base : l'état local est supposé à jour
+}
+function setBase(s) {
+  base = s;
+  try { localStorage.setItem(BASE_KEY, JSON.stringify({ key: baseKey, state: s })); } catch { /* stockage indisponible */ }
+}
+const sameVersion = (a, b) => !!a && !!b && a.updatedAtMs === b.updatedAtMs && (a.writer || null) === (b.writer || null);
+const dirty = () => !!docRef && !sameVersion(state, base); // modifié ici depuis la dernière version connue du serveur
 let fb = null, fbAuth = null, authSkipped = false, fbStatus = "claude", fbUser = null;
 const FB_KEY = "sablier.firebaseConfig";
 
@@ -176,7 +190,7 @@ async function initRemote() {
     let db = null;
     try { db = await cl.use("db"); } catch { db = null; }
     if (db) {
-      try { connectRemote(db.doc("app/state")); return; } catch { /* repli local */ }
+      try { connectRemote(dbAdapter(db.doc("app/state")), "claude"); return; } catch { /* repli local */ }
     }
   }
   // Hors de Claude : la section « Compte & synchronisation » est toujours visible.
@@ -187,9 +201,25 @@ async function initRemote() {
   renderAccount(null);
   setSync("local");
 }
-function connectRemote(ref) {
+// Base de l'artifact : pas de transaction, on relit puis on écrit (écart de quelques millisecondes).
+function dbAdapter(d) {
+  const exists = (snap) => (typeof snap.exists === "function" ? snap.exists() : snap.exists);
+  return {
+    onSnapshot: (next, err) => d.onSnapshot(next, err),
+    fetch: async () => { const snap = await d.get(); return exists(snap) ? snap.data() : null; },
+    transact: async (decide) => {
+      const snap = await d.get();
+      const r = decide(exists(snap) ? snap.data() : null);
+      if (r.write) await d.set(JSON.parse(JSON.stringify(r.state)));
+      return r;
+    },
+  };
+}
+function connectRemote(ref, key) {
   disconnectRemote();
   docRef = ref;
+  baseKey = key;
+  base = loadBase(key);
   remoteReady = false;
   setSync("connexion…");
   unsubRemote = docRef.onSnapshot(onRemoteSnapshot, () => setSync("hors ligne"));
@@ -226,7 +256,16 @@ async function initFirebase(cfg) {
     if (user) {
       closeAuth();
       const ref = fb.doc(db, "users", user.uid);
-      connectRemote({ onSnapshot: (next, err) => fb.onSnapshot(ref, next, err), set: (data) => fb.setDoc(ref, data) });
+      connectRemote({
+        onSnapshot: (next, err) => fb.onSnapshot(ref, next, err),
+        fetch: async () => { const snap = await fb.getDocFromServer(ref); return snap.exists() ? snap.data() : null; },
+        transact: (decide) => fb.runTransaction(db, async (tx) => {
+          const snap = await tx.get(ref);
+          const r = decide(snap.exists() ? snap.data() : null);
+          if (r.write) tx.set(ref, JSON.parse(JSON.stringify(r.state)));
+          return r;
+        }),
+      }, "fb:" + user.uid);
     } else {
       disconnectRemote();
       setSync("local");
@@ -302,39 +341,93 @@ $("signOut").addEventListener("click", () => { authSkipped = true; if (fb && fbA
 $("signIn").addEventListener("click", () => { authSkipped = false; openAuth(); });
 
 function onRemoteSnapshot(snap) {
-  const first = !remoteReady;
-  remoteReady = true;
-  remoteFresh = true;
-  setSync("synchronisé");
   const exists = typeof snap.exists === "function" ? snap.exists() : snap.exists;
-  if (!exists) { if (state.updatedAtMs > 0) scheduleRemote(0); return; }
-  const remote = C.carryLocalFlags(state, C.normalizeState(snap.data()));
-  if (C.shouldApplyRemote(state, remote, clientId)) {
-    state = remote;
-    saveLocal();
-    render();
-  } else if (first && state.updatedAtMs > remote.updatedAtMs) {
-    scheduleRemote(0);
+  const fromCache = !!(snap.metadata && snap.metadata.fromCache);
+  onServerData(exists ? snap.data() : null, !fromCache);
+}
+// Version du serveur reçue (instantané ou relecture). `fresh` : elle vient bien du serveur, pas du cache.
+function onServerData(raw, fresh) {
+  if (!docRef) return;
+  if (writing) { pendingServer = { raw, fresh }; return; } // traitée juste après l'envoi en cours
+  remoteReady = true;
+  if (fresh) { remoteFresh = true; setSync("synchronisé"); }
+  if (!raw) {
+    if (!fresh) return; // le cache ne sait pas : on attend le serveur
+    base = null; // base vide : l'état local y sera écrit
+    if (state.updatedAtMs > 0) scheduleRemote(0);
+    return;
   }
+  const remote = C.normalizeState(raw);
+  if (sameVersion(remote, base)) { if (dirty()) scheduleRemote(0); return; } // rien de neuf (ou écho)
+  if (!dirty()) {
+    state = C.carryLocalFlags(state, remote);
+  } else {
+    const m = C.mergeStates(state, remote, base, now(), clientId);
+    state = C.carryLocalFlags(state, m.state);
+    noteConflicts(m.conflicts);
+  }
+  setBase(remote);
+  saveLocal();
+  render();
+  if (dirty()) scheduleRemote(0);
+}
+function noteConflicts(names) {
+  if (!names || !names.length) return;
+  showToast(`${names.map((n) => `« ${n} »`).join(", ")} : modifiée au même endroit sur un autre appareil, c'est sa version qui est gardée.`, false);
 }
 function scheduleRemote(delay = 400) {
   if (!docRef || !remoteReady) return;
   clearTimeout(writeTimer);
   writeTimer = setTimeout(flushRemote, delay);
 }
+// Envoi : relit le serveur dans la même transaction ; s'il a changé depuis la version connue, fusionne (G7).
 async function flushRemote() {
-  if (!docRef) return;
+  if (!docRef || !remoteReady) return;
   if (writing) { writeQueued = true; return; }
+  if (!dirty()) return;
   writing = true;
+  clearTimeout(retryTimer);
+  const ref = docRef, sent = state, known = base;
+  let conflicts = [], result = null;
   try {
-    await docRef.set(JSON.parse(JSON.stringify(state)));
-    setSync("synchronisé");
+    result = await ref.transact((raw) => {
+      conflicts = [];
+      const server = raw ? C.normalizeState(raw) : null;
+      if (!server || sameVersion(server, known)) return { state: sent, write: true };
+      const m = C.mergeStates(sent, server, known, now(), clientId);
+      conflicts = m.conflicts;
+      return { state: m.state, write: !sameVersion(m.state, server) };
+    });
   } catch (e) {
     setSync(e && e.code === "invalid_argument" ? "lecture seule" : "non synchronisé");
-  } finally {
-    writing = false;
-    if (writeQueued) { writeQueued = false; flushRemote(); }
+    retryTimer = setTimeout(() => { if (dirty()) scheduleRemote(0); }, 15000); // réessai (et au retour du réseau)
   }
+  writing = false;
+  if (result && ref === docRef) {
+    setSync("synchronisé");
+    const W = result.state;
+    setBase(W);
+    if (W !== sent) {
+      // Si l'on a encore modifié pendant l'envoi, ces changements-là sont refusionnés par-dessus.
+      state = C.carryLocalFlags(state, state === sent ? W : C.mergeStates(state, W, sent, now(), clientId).state);
+      saveLocal();
+      render();
+    }
+    noteConflicts(conflicts);
+  }
+  const p = pendingServer;
+  pendingServer = null;
+  if (p) onServerData(p.raw, p.fresh);
+  if (writeQueued) { writeQueued = false; if (result) scheduleRemote(0); }
+  else if (result && dirty()) scheduleRemote(0);
+}
+// Plus à jour (retour sur l'appli, réveil, réseau revenu) : on relit le serveur tout de suite (G8).
+function markStale() {
+  if (!docRef) return;
+  remoteFresh = false;
+  staleSince = Date.now();
+  const ref = docRef;
+  if (ref.fetch) ref.fetch().then((raw) => { if (ref === docRef) onServerData(raw, true); }, () => { /* hors ligne : l'instantané suivra */ });
 }
 function setSync(text) {
   $("syncNote").textContent = text;
@@ -345,8 +438,12 @@ function ongoingEnabled() { try { return localStorage.getItem("sablier.ongoing")
 function alarmScope() { try { return localStorage.getItem("sablier.alarmScope") || "all"; } catch { return "all"; } }
 const alarmOpts = () => ({ deviceId, onlyMine: alarmScope() === "mine" });
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && docRef) { remoteFresh = false; staleSince = Date.now(); }
+  if (!document.hidden) markStale();
+  if (!document.hidden) clearDelivered();
 });
+window.addEventListener("pageshow", (e) => { if (e.persisted) markStale(); });
+window.addEventListener("online", () => { markStale(); if (dirty()) scheduleRemote(0); });
+document.addEventListener("resume", markStale); // onglet dégelé (Chrome)
 
 // ------------------------------------------------------------ navigation
 function viewFromHash() {
@@ -384,11 +481,27 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden && wakeWanted && !isNative()) { wakeLock = null; wakeWanted = false; setAwake(true); }
 });
 
+// Polices des styles rétro et néobrutaliste, chargées seulement quand le style est choisi.
+const STYLE_FONTS = {
+  skeuo: "https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap", // VT323 : fonts/ (hors ligne)
+  brutal: "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap",
+};
+function loadStyleFonts(style) {
+  const href = STYLE_FONTS[style];
+  if (!href || document.querySelector(`link[data-style-font="${style}"]`)) return;
+  const l = document.createElement("link");
+  l.rel = "stylesheet"; l.href = href; l.dataset.styleFont = style;
+  document.head.appendChild(l);
+}
+
 function render() {
   if (view === "focus" && !C.activeTask(state, cur().id)) view = "list";
   if (view === "routine-edit" && !draft) view = "routines";
   document.documentElement.dataset.theme = state.settings.theme;
   document.documentElement.dataset.accent = state.settings.accent;
+  applyPalette(state.settings.accent, state.settings.harmony);
+  document.documentElement.dataset.style = state.settings.style;
+  loadStyleFonts(state.settings.style);
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", getComputedStyle(document.body).backgroundColor);
   for (const [v, id] of Object.entries(SECTIONS)) $(id).hidden = view !== v;
@@ -412,12 +525,35 @@ function render() {
 function renderListBar() {
   const id = cur().id;
   $("listBar").innerHTML = state.lists.map((l) =>
-    `<button class="list-chip" data-list="${esc(l.id)}" aria-pressed="${l.id === id}"><span class="dot"></span><span class="chip-name">${esc(l.name)}</span><span class="chip-time"></span></button>`
+    `<button class="list-chip" role="listitem" data-list="${esc(l.id)}" aria-pressed="${l.id === id}"><span class="dot" aria-hidden="true"></span>`
+    + `<span class="chip-main"><span class="chip-name">${esc(l.name)}</span><span class="chip-sub"></span></span><span class="chip-time"></span></button>`
   ).join("");
-  const active = $("listBar").querySelector('[aria-pressed="true"]');
-  if (active && active.scrollIntoView) active.scrollIntoView({ block: "nearest", inline: "nearest" });
-  updateArrows();
-  updateArrows(); // l'apparition d'une flèche change la largeur disponible
+  setText($("curListName"), cur().name);
+  const i = state.lists.findIndex((l) => l.id === id), n = state.lists.length;
+  $("listPrev").hidden = $("listNext").hidden = n < 2;
+  $("listPrev").disabled = i <= 0;
+  $("listNext").disabled = i >= n - 1;
+}
+function stepList(dir) {
+  const i = state.lists.findIndex((l) => l.id === cur().id);
+  const j = Math.max(0, Math.min(state.lists.length - 1, i + dir));
+  commit(C.setCurrentList(state, state.lists[j].id));
+}
+
+// Notes : texte échappé, adresses web transformées en liens (nouvel onglet).
+function linkify(text) {
+  return esc(text).replace(/https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]]/g, (u) => {
+    const bare = u.replace(/^https?:\/\//, "");
+    const label = bare.length > 34 ? bare.split("/")[0] + "/…" : bare; // adresse longue : le domaine suffit
+    return `<a href="${u}" target="_blank" rel="noopener noreferrer" title="${u}">${label}</a>`;
+  });
+}
+function setNotes(el, text) {
+  const key = text || "";
+  if (el.dataset.key === key) return;
+  el.dataset.key = key;
+  el.innerHTML = key ? linkify(key) : "";
+  el.hidden = !key;
 }
 
 function queueCard(t, i, n, minIdx) {
@@ -439,8 +575,10 @@ function queueCard(t, i, n, minIdx) {
         <div class="task-meta">
           <label class="dur"><input class="task-dur" data-field="duration" type="text" inputmode="decimal" autocomplete="off" value="${C.fmtTimer(Math.round(t.minutes * 60))}" aria-label="Durée prévue (mm:ss, ou hh:mm:ss)"></label>
           <span class="task-timer"></span>
+          ${t.plannedStart ? `<span class="planned-start" title="Heure prévue">⏰ ${esc(t.plannedStart)}</span>` : ""}
           <button class="mini-reset" data-action="reset" title="Remettre le temps à zéro" aria-label="Remettre le temps à zéro" hidden>${icon("reset")}</button>
         </div>
+        ${t.notes ? `<p class="task-notes">${linkify(t.notes)}</p>` : ""}
       </div>
       <button class="play-mini" data-action="play" aria-label="Démarrer cette tâche" title="Démarrer">${icon("play")}</button>
     </div>
@@ -464,6 +602,7 @@ function milestoneItem(l, carrierId, ms) {
   <span class="ms-move">
     <button type="button" data-ms="up" aria-label="Monter le jalon"${upOk ? "" : " disabled"}>${icon("up")}</button>
     <button type="button" data-ms="down" aria-label="Descendre le jalon"${downOk ? "" : " disabled"}>${icon("down")}</button>
+    <button type="button" data-ms="remove" aria-label="Retirer la fin voulue" title="Retirer">${icon("x")}</button>
   </span>
 </li>`;
 }
@@ -543,12 +682,6 @@ function renderListDone() {
   })).join("") : "";
 }
 
-function updateArrows() {
-  const bar = $("listBar");
-  const overflow = bar.scrollWidth > bar.clientWidth + 2;
-  $("listPrev").hidden = !overflow || bar.scrollLeft <= 2;
-  $("listNext").hidden = !overflow || bar.scrollLeft + bar.clientWidth >= bar.scrollWidth - 2;
-}
 
 function row({ id, cls, emoji, title, sub, actionsHtml }) {
   return `<div class="row ${cls}" data-id="${esc(id)}">
@@ -604,8 +737,10 @@ function renderSettings() {
   $("setOngoing").checked = ongoingEnabled();
   $("setAlarmScope").value = alarmScope();
   $("setAccent").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.accent === s.accent)));
+  renderHarmonies();
   if (document.activeElement !== $("setDefault")) $("setDefault").value = s.defaultMinutes;
   $("setTheme").value = s.theme;
+  $("setStyle").value = s.style;
 }
 
 // ------------------------------------------------------------ mise à jour fréquente
@@ -684,6 +819,8 @@ function tick(fromRender) {
     const squeezed = slot && slot.factor < 0.9995;
     setText($("nowPlanned"), squeezed ? `prévu ${C.fmtDuration(head.minutes)} · ajusté ${C.fmtDuration(Math.max(0, Math.round(budget / 60)))}` : `prévu ${C.fmtDuration(head.minutes)}`);
     setText($("nowInfo"), el > 0 ? `${fmtSpent(el)} passées` : "");
+    setText($("nowAt"), head.plannedStart ? `⏰ ${head.plannedStart}` : "");
+    setNotes($("nowNotes"), head.notes);
     $("nowReset").hidden = el <= 0;
     setText($("nowEta"), slot ? `fin ≈ ${C.fmtClock(slot.endAtMs)}` : "");
     const style = state.settings.clockStyle;
@@ -739,17 +876,29 @@ function tick(fromRender) {
     setText(li.querySelector(".ms-info"), info);
   });
 
-  // pastilles
+  // sélecteur de listes : la liste ouverte, les autres qui tournent, et le détail de chaque liste
+  let othersRunning = 0;
   document.querySelectorAll("#listBar .list-chip").forEach((chip) => {
     const l = C.getList(state, chip.dataset.list);
     const a = l && C.activeTask(state, l.id);
     const running = !!a && C.isRunning(state, l.id);
     const rem = a ? C.effectiveRemainingSec(state, a.id, t) : 0;
+    if (running && l.id !== list.id) othersRunning++;
     chip.classList.toggle("running", running);
     chip.classList.toggle("paused", !!a && !running);
     chip.classList.toggle("overtime", !!a && rem < 0);
     setText(chip.querySelector(".chip-time"), a ? C.fmtTimer(rem) : "");
+    setText(chip.querySelector(".chip-sub"), a ? `${a.emoji} ${a.title}` : l ? `${l.tasks.length} tâche${l.tasks.length > 1 ? "s" : ""}` : "");
   });
+  const ca = C.activeTask(state, list.id), cRun = !!ca && C.isRunning(state, list.id);
+  const cRem = ca ? C.effectiveRemainingSec(state, ca.id, t) : 0;
+  $("listPicker").classList.toggle("running", cRun);
+  $("listPicker").classList.toggle("paused", !!ca && !cRun);
+  $("listPicker").classList.toggle("overtime", !!ca && cRem < 0);
+  setText($("curListTime"), ca ? C.fmtTimer(cRem) : "");
+  $("othersBadge").hidden = !othersRunning;
+  setText($("othersBadgeVis"), othersRunning ? `+${othersRunning} ⏱` : "");
+  setText($("othersBadgeSr"), othersRunning ? `, ${othersRunning} autre${othersRunning > 1 ? "s" : ""} en cours` : "");
 
   if (view === "focus") renderFocus(list, t);
   document.title = C.tabTitle(state, t);
@@ -766,6 +915,7 @@ function renderFocus(list, t) {
   $("focusReset").hidden = C.elapsedSec(state, act.id, t) <= 0;
   setText($("focusEmoji"), act.emoji);
   setText($("focusTitle"), act.title);
+  setNotes($("focusNotes"), act.notes);
   setText($("focusTimer"), C.fmtTimer(rem));
   $("focusTimer").setAttribute("aria-label", `Temps restant ${C.fmtTimer(rem)} — modifier`);
   const frac = rem > 0 && budget > 0 ? Math.min(1, rem / budget) : 0;
@@ -915,8 +1065,8 @@ function celebrate(listName) {
   $("celebrateTitle").textContent = "Liste terminée !";
   $("celebrateSub").textContent = listName;
   box.querySelectorAll(".confetti").forEach((c) => c.remove());
-  const ac = ACCENT_COLORS[state.settings.accent] || ACCENT_COLORS.green;
-  const colors = [ac[0], ac[2], "#D9A752", "#E1897C", "#7AA7E0"];
+  const pl = C.palette(state.settings.accent, state.settings.harmony);
+  const colors = [pl.accent, pl.pop, pl.accent2, pl.pop2, pl.accent3, pl.pop3, "#D9A752"];
   for (let i = 0; i < 40; i++) {
     const c = document.createElement("span");
     c.className = "confetti";
@@ -937,14 +1087,17 @@ function showToast(msg, withUndo) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { $("toast").hidden = true; undoState = null; }, withUndo ? 6000 : 5000);
 }
-const SHEETS = ["taskSheet", "listSheet", "routineMenu", "confirmSheet", "dataSheet", "deadlineSheet", "launchSheet", "shortcutsSheet", "emojiSheet"];
+const SHEETS = ["listsSheet", "taskSheet", "listSheet", "routineMenu", "confirmSheet", "dataSheet", "deadlineSheet", "launchSheet", "shortcutsSheet", "emojiSheet"];
 let sheetReturnFocus = null;
 // Fenêtres accessibles : le focus entre dans la fenêtre, y reste (Tab boucle), et revient d'où il venait.
 function openSheet(id) {
   const ae = document.activeElement;
   if (!anySheetOpen()) sheetReturnFocus = ae && ae !== document.body ? ae : null;
   $(id).hidden = false;
-  const first = $(id).querySelector("input:not([type=hidden]):not([disabled]), textarea, select, button:not([disabled]):not(.icon-btn)") || $(id).querySelector("button");
+  // Au doigt, on ne place pas le focus dans un champ : ça ouvrirait le clavier ou le sélecteur d'heure.
+  const coarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+  const first = coarse ? $(id).querySelector(".sheet-head .icon-btn, button")
+    : $(id).querySelector("input:not([type=hidden]):not([disabled]), textarea, select, button:not([disabled]):not(.icon-btn)") || $(id).querySelector("button");
   if (first && !$(id).contains(document.activeElement)) first.focus({ preventScroll: true });
 }
 function closeSheets() {
@@ -1128,6 +1281,10 @@ $("taskList").addEventListener("click", (e) => {
   const mb = e.target.closest(".milestone button[data-ms]");
   if (mb) {
     const l = cur(), carrier = mb.closest(".milestone").dataset.task || null;
+    if (mb.dataset.ms === "remove") {
+      commit(carrier ? C.setTaskFinishBy(state, carrier, null) : C.setListFinishBy(state, l.id, null), { undoable: true, toast: "Heure de fin voulue retirée" });
+      return;
+    }
     const i = carrier ? l.tasks.findIndex((x) => x.id === carrier) : l.tasks.length;
     const to = l.tasks[i + (mb.dataset.ms === "up" ? -1 : 1)];
     if (to) commit(C.moveFinishBy(state, l.id, carrier, to.id));
@@ -1188,7 +1345,8 @@ $("taskList").addEventListener("pointerdown", (e) => {
   const h = e.target.closest(".drag-handle, .ms-main");
   if (!h || e.button > 0) return;
   const li = h.closest(".task-card, .milestone");
-  drag = { li, pointerId: e.pointerId, y0: e.clientY, moved: false, grabDy: e.clientY - li.getBoundingClientRect().top };
+  drag = { li, pointerId: e.pointerId, y0: e.clientY, moved: false, grabDy: e.clientY - li.getBoundingClientRect().top,
+    startIndex: [...li.parentElement.children].indexOf(li), slop: e.pointerType === "mouse" ? 6 : 12 };
   try { h.setPointerCapture(e.pointerId); } catch { /* ignore */ }
   e.preventDefault();
 });
@@ -1214,7 +1372,7 @@ function followPointer(clientY) {
 }
 window.addEventListener("pointermove", (e) => {
   if (!drag || e.pointerId !== drag.pointerId) return;
-  if (!drag.moved && Math.abs(e.clientY - drag.y0) < 6) return; // simple toucher, pas encore un glisser
+  if (!drag.moved && Math.abs(e.clientY - drag.y0) < drag.slop) return; // simple toucher, pas encore un glisser
   if (!drag.moved) { drag.moved = true; drag.li.classList.add("dragging"); $("taskList").classList.add("is-dragging"); }
   // défilement automatique près des bords pendant le glisser
   const mr = $("main").getBoundingClientRect();
@@ -1237,26 +1395,37 @@ window.addEventListener("pointermove", (e) => {
   }
   followPointer(e.clientY);
 });
+// Au doigt, le « clic » qui suit le relâcher tomberait sur le fond de la fiche qu'on vient
+// d'ouvrir et la refermerait : on l'ignore.
+function swallowNextClick() {
+  const swallow = (ev) => { ev.stopPropagation(); ev.preventDefault(); window.removeEventListener("click", swallow, true); };
+  window.addEventListener("click", swallow, true);
+  setTimeout(() => window.removeEventListener("click", swallow, true), 450);
+}
 function endDrag(e) {
   if (!drag || (e && e.pointerId !== drag.pointerId)) return;
   const l = cur();
   const ids = (l.tasks[0] ? [l.tasks[0].id] : []).concat([...$("taskList").querySelectorAll(".task-card")].map((x) => x.dataset.id));
-  const { li, promote, moved } = drag;
+  const { li, promote, startIndex } = drag;
+  const cancelled = !!e && e.type === "pointercancel";
+  // un glisser qui ramène l'élément à sa place compte comme un simple toucher
+  const moved = drag.moved && (promote || [...li.parentElement.children].indexOf(li) !== startIndex);
   li.classList.remove("dragging");
   $("taskList").classList.remove("is-dragging");
   [...$("taskList").children].forEach((x) => { x.style.transform = ""; x.style.transition = ""; });
   $("nowCard").classList.remove("drop-target");
   drag = null;
+  if (cancelled) { render(); return; }
   if (li.classList.contains("milestone")) {
     const from = li.dataset.task || null;
-    if (!moved) { openDeadline(from); return; }
+    if (!moved) { swallowNextClick(); openDeadline(from); return; }
     let prev = li.previousElementSibling;
     while (prev && !prev.classList.contains("task-card")) prev = prev.previousElementSibling;
     const to = prev ? prev.dataset.id : l.tasks[0] && l.tasks[0].id;
     if (!to || !commit(C.moveFinishBy(state, l.id, from, to))) render();
     return;
   }
-  if (!moved) { openTaskSheet(li.dataset.id, { emoji: true }); return; } // toucher l'emoji = le changer
+  if (!moved) { swallowNextClick(); openTaskSheet(li.dataset.id, { emoji: true }); return; } // toucher l'emoji = le changer
   const next = promote ? C.promoteTask(state, l.id, li.dataset.id, now()) : C.reorderTasks(state, l.id, ids);
   if (!commit(next)) render();
 }
@@ -1347,6 +1516,8 @@ function openTaskSheet(id, { emoji = false } = {}) {
   $("tsTitle").value = t.title;
   $("tsDuration").value = C.fmtTimer(Math.round(t.minutes * 60));
   $("tsFinishBy").value = Number.isFinite(t.finishByMs) ? C.fmtClock(t.finishByMs) : "";
+  $("tsNotes").value = t.notes || "";
+  $("tsPlannedStart").value = t.plannedStart || "";
   sheetEmoji = t.emoji;
   $("tsEmojiPreview").textContent = t.emoji;
   $("emojiSearch").value = "";
@@ -1377,6 +1548,8 @@ function saveTaskSheet() {
     const sec = C.parseDurationInput($("tsDuration").value);
     if (sec !== null) patch.durationSec = sec;
   }
+  if (t && ($("tsNotes").value.trim() !== (t.notes || ""))) patch.notes = $("tsNotes").value;
+  if (t && ($("tsPlannedStart").value !== (t.plannedStart || ""))) patch.plannedStart = $("tsPlannedStart").value;
   const fb = $("tsFinishBy").value;
   const had = t && Number.isFinite(t.finishByMs) ? C.fmtClock(t.finishByMs) : "";
   closeSheets();
@@ -1385,7 +1558,12 @@ function saveTaskSheet() {
   commit(next);
 }
 $("tsSave").addEventListener("click", saveTaskSheet);
-$("tsFinishClear").addEventListener("click", () => { $("tsFinishBy").value = ""; $("tsFinishBy").focus(); });
+// × : retire l'heure tout de suite (sans ouvrir le sélecteur d'heure), annulable.
+$("tsFinishClear").addEventListener("click", () => {
+  $("tsFinishBy").value = "";
+  const id = sheetTaskId, l = id && listOf(id), t = l && l.tasks.find((x) => x.id === id);
+  if (t && Number.isFinite(t.finishByMs)) commit(C.setTaskFinishBy(state, id, null), { undoable: true, toast: "Heure de fin voulue retirée" });
+});
 $("tsFinishBy").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); saveTaskSheet(); } });
 [$("tsTitle"), $("tsDuration")].forEach((el) => el.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); saveTaskSheet(); } }));
 $("taskSheet").addEventListener("click", (e) => {
@@ -1406,23 +1584,31 @@ $("taskSheet").addEventListener("click", (e) => {
 });
 
 // ------------------------------------------------------------ listes
-function scrollChips(dir) {
-  const bar = $("listBar");
-  bar.scrollBy({ left: dir * Math.max(120, bar.clientWidth * 0.8), behavior: "auto" });
-  updateArrows();
-}
-$("listPrev").addEventListener("click", () => scrollChips(-1));
-$("listNext").addEventListener("click", () => scrollChips(1));
-$("listBar").addEventListener("scroll", updateArrows, { passive: true });
-if (window.ResizeObserver) new ResizeObserver(updateArrows).observe($("listBar"));
-if (document.fonts && document.fonts.ready) document.fonts.ready.then(updateArrows);
-window.addEventListener("resize", updateArrows);
+$("listPrev").addEventListener("click", () => stepList(-1));
+$("listNext").addEventListener("click", () => stepList(1));
+$("listPicker").addEventListener("click", () => { closeSheets(); openSheet("listsSheet"); const sel = $("listBar").querySelector('[aria-pressed="true"]'); if (sel) sel.focus(); });
+$("listsClose").addEventListener("click", closeSheets);
 $("doneToggle").addEventListener("click", () => commit(C.updateSettings(state, { showDone: !state.settings.showDone })));
 $("listDone").addEventListener("click", (e) => {
   const b = e.target.closest('button[data-action="restore"]'); if (!b) return;
   commit(C.reopenDone(state, b.closest(".row").dataset.id, cur().id), { toast: "Tâche remise dans la liste" });
 });
-$("setAccent").innerHTML = Object.entries(ACCENT_COLORS).map(([k, c]) => `<button type="button" data-accent="${k}" style="background:${c[0]}" title="${ACCENT_NAMES[k]}" aria-label="${ACCENT_NAMES[k]}" aria-pressed="false"></button>`).join("");
+// Pastille : la teinte vive et la teinte lisible de chaque couleur.
+$("setAccent").innerHTML = C.ACCENTS.map((k) => { const p = C.palette(k); return `<button type="button" data-accent="${k}" style="--sw:linear-gradient(135deg,${p.pop} 50%,${p.accent} 50%);background:var(--sw)" title="${ACCENT_NAMES[k]}" aria-label="${ACCENT_NAMES[k]}" aria-pressed="false"></button>`; }).join("");
+// Harmonies : chaque choix montre ses trois couleurs pour l'accent en cours.
+let harmonyFor = "";
+function renderHarmonies() {
+  const s = state.settings;
+  if (harmonyFor !== s.accent) {
+    harmonyFor = s.accent;
+    $("setHarmony").innerHTML = C.HARMONIES.map((h) => {
+      const p = C.palette(s.accent, h);
+      return `<button type="button" data-harmony="${h}" aria-pressed="false"><span class="hm-dots" aria-hidden="true"><i style="background:${p.accent}"></i><i style="background:${p.accent2}"></i><i style="background:${p.accent3}"></i></span><span class="hm-name">${HARMONY_NAMES[h]}</span></button>`;
+    }).join("");
+  }
+  $("setHarmony").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.harmony === s.harmony)));
+}
+$("setHarmony").addEventListener("click", (e) => { const b = e.target.closest("[data-harmony]"); if (b) commit(C.updateSettings(state, { harmony: b.dataset.harmony })); });
 $("setAccent").addEventListener("click", (e) => { const b = e.target.closest("[data-accent]"); if (b) commit(C.updateSettings(state, { accent: b.dataset.accent })); });
 $("setAutoAdvance").addEventListener("change", (e) => commit(C.updateSettings(state, { autoAdvance: e.target.checked })));
 $("setClock").addEventListener("change", (e) => commit(C.updateSettings(state, { clockStyle: e.target.value })));
@@ -1447,7 +1633,10 @@ $("setAlarmScope").addEventListener("change", (e) => {
 $("setShowDone").addEventListener("change", (e) => commit(C.updateSettings(state, { showDone: e.target.checked })));
 $("listBar").addEventListener("click", (e) => {
   const c = e.target.closest(".list-chip");
-  if (c) commit(C.setCurrentList(state, c.dataset.list));
+  if (!c) return;
+  closeSheets();
+  commit(C.setCurrentList(state, c.dataset.list));
+  if (view !== "list") go("list");
 });
 $("addList").addEventListener("click", () => {
   closeSheets();
@@ -1485,7 +1674,7 @@ $("listClose").addEventListener("click", closeSheets);
 $("listDelete").addEventListener("click", () => {
   const l = cur();
   askConfirm(`Supprimer la liste « ${l.name} »${l.tasks.length ? ` et ses ${plural(l.tasks.length, "tâche")}` : ""} ?`, "Supprimer",
-    () => commit(C.deleteList(state, l.id), { undoable: true, toast: `Liste « ${l.name} » supprimée` }));
+    () => commit(C.deleteList(state, l.id, now()), { undoable: true, toast: `Liste « ${l.name} » supprimée` }));
 });
 $("listToRoutine").addEventListener("click", () => {
   const l = cur();
@@ -1668,6 +1857,7 @@ $("setSound").addEventListener("change", (e) => commit(C.updateSettings(state, {
 $("setAuto").addEventListener("change", (e) => commit(C.updateSettings(state, { autoStartNext: e.target.checked })));
 $("setDefault").addEventListener("change", (e) => { if (!commit(C.updateSettings(state, { defaultMinutes: e.target.value }))) e.target.value = state.settings.defaultMinutes; });
 $("setTheme").addEventListener("change", (e) => commit(C.updateSettings(state, { theme: e.target.value })));
+$("setStyle").addEventListener("change", (e) => commit(C.updateSettings(state, { style: e.target.value })));
 $("testSound").addEventListener("click", () => { unlockAudio(); playSound(state.settings.soundType); });
 $("setSoundType").addEventListener("change", (e) => { unlockAudio(); commit(C.updateSettings(state, { soundType: e.target.value })); playSound(state.settings.soundType); });
 
@@ -1699,11 +1889,7 @@ document.addEventListener("keydown", (e) => {
     else if (head) { if (!C.activeTask(state, l.id)) { unlockAudio(); commit(C.startTask(state, l.id, null, now())); } go("focus"); }
   }
   else if (/^[1-5]$/.test(e.key)) go(["list", "later", "done", "routines", "settings"][+e.key - 1]);
-  else if (e.key === "[" || e.key === "]") {
-    const i = state.lists.findIndex((l) => l.id === cur().id);
-    const j = Math.max(0, Math.min(state.lists.length - 1, i + (e.key === "]" ? 1 : -1)));
-    commit(C.setCurrentList(state, state.lists[j].id));
-  }
+  else if (e.key === "[" || e.key === "]") stepList(e.key === "]" ? 1 : -1);
 });
 
 
@@ -1740,7 +1926,7 @@ function openDeadline(carrier) {
   $("dlTime").value = C.fmtClock(ms);
   $("dlRemove").hidden = carrier === "new";
   openSheet("deadlineSheet");
-  $("dlTime").focus();
+  if (!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches)) $("dlTime").focus();
   previewDeadline();
 }
 function deadlineDraft() {
@@ -1952,7 +2138,14 @@ $("dataApply").addEventListener("click", () => {
 // ------------------------------------------------------------ démarrage
 render();
 $("app").dataset.ready = "1";
-setInterval(() => tick(false), 250);
+// Battement : un trou de plus de 15 s veut dire que l'appareil dormait (veille, onglet gelé) (G8).
+let lastBeat = Date.now();
+setInterval(() => {
+  const t = Date.now();
+  if (t - lastBeat > 15000) markStale();
+  lastBeat = t;
+  tick(false);
+}, 250);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(false); });
 initRemote();
 setupAlarms();

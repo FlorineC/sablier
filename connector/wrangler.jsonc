@@ -1,0 +1,25 @@
+// Configuration du connecteur Sablier (Cloudflare Workers).
+// Remplis les trois valeurs marquées ⚠️ (voir README, section « Connecteur Claude »).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sablier-connecteur",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  // global_fetch_strictly_public : requis par la bibliothèque OAuth pour vérifier en sécurité
+  // les « Client ID Metadata Documents » (applications qui se présentent par une URL).
+  "compatibility_flags": ["global_fetch_strictly_public"],
+  "kv_namespaces": [
+    // ⚠️ id donné par : npx wrangler kv namespace create OAUTH_KV
+    { "binding": "OAUTH_KV", "id": "REMPLACE_PAR_L_ID_DU_KV" }
+  ],
+  "vars": {
+    // ⚠️ Mêmes valeurs que dans ta configuration Firebase (apiKey, projectId) : elles sont publiques.
+    "FIREBASE_API_KEY": "REMPLACE_PAR_TON_API_KEY",
+    "FIREBASE_PROJECT_ID": "REMPLACE_PAR_TON_PROJECT_ID",
+    // Si ta clé d'API est limitée à des sites web (référents HTTP), mets ici l'adresse de ton
+    // site GitHub Pages, par ex. "https://moi.github.io/" ; sinon laisse vide.
+    "SABLIER_REFERER": "",
+    "TZ_NAME": "Europe/Paris"
+  },
+  "observability": { "enabled": true }
+}

@@ -1,5 +1,5 @@
 {
- "ranAt": "2026-11-25T06:16:56.661Z",
+ "ranAt": "2026-12-06T08:41:49.929Z",
  "results": [
   {
    "specId": "L1",
@@ -208,7 +208,7 @@
   },
   {
    "specId": "G3",
-   "name": "distant plus récent appliqué, plus ancien ignoré",
+   "name": "le serveur fait foi : nouvelle version adoptée (même datée avant), écho ignoré",
    "ok": true
   },
   {
@@ -258,7 +258,7 @@
   },
   {
    "specId": "L6",
-   "name": "flèches pour parcourir beaucoup de listes",
+   "name": "flèches ‹ › : liste précédente / suivante",
    "ok": true
   },
   {
@@ -507,6 +507,21 @@
    "ok": true
   },
   {
+   "specId": "G7",
+   "name": "un appareil périmé qui modifie une liste ne l'écrase pas : fusion avec la version du serveur",
+   "ok": true
+  },
+  {
+   "specId": "G8",
+   "name": "réveil après une veille : l'appareil relit le serveur avant de signaler ou d'écrire",
+   "ok": true
+  },
+  {
+   "specId": "G9",
+   "name": "horloge en retard : une suppression faite ici n'est pas prise pour plus ancienne",
+   "ok": true
+  },
+  {
    "specId": "N2",
    "name": "Android : alarmes seulement pour les tâches démarrées sur ce téléphone",
    "ok": true
@@ -549,6 +564,46 @@
   {
    "specId": "C7",
    "name": "appli Android : écran maintenu allumé en vue maximisée (natif)",
+   "ok": true
+  },
+  {
+   "specId": "A14",
+   "name": "notes : visibles (carte, « Maintenant », vue maximisée), liens cliquables, modifiables",
+   "ok": true
+  },
+  {
+   "specId": "A15",
+   "name": "heure prévue : « ⏰ HH:MM » sur la carte et la carte « Maintenant », modifiable",
+   "ok": true
+  },
+  {
+   "specId": "G6",
+   "name": "modifier une liste dans l'appli note l'heure de modification ; démarrer le minuteur non",
+   "ok": true
+  },
+  {
+   "specId": "T3",
+   "name": "au doigt : toucher un jalon ouvre sa fiche (qui reste ouverte), Retirer le supprime",
+   "ok": true
+  },
+  {
+   "specId": "T3",
+   "name": "retirer une fin voulue d'un geste : × sur le jalon, × dans la fiche (annulables)",
+   "ok": true
+  },
+  {
+   "specId": "N4",
+   "name": "Android : notifications affichées retirées quand elles ne servent plus",
+   "ok": true
+  },
+  {
+   "specId": "H4",
+   "name": "style visuel : rétro skeuomorphique et néobrutaliste (mémorisés, accessibles)",
+   "ok": true
+  },
+  {
+   "specId": "H5",
+   "name": "harmonie : trois couleurs tirées de l'accent, choisies d'un geste, mémorisées, lisibles",
    "ok": true
   }
  ]

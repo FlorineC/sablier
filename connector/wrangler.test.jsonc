@@ -1,0 +1,17 @@
+// Configuration des tests de bout en bout (test/e2e.mjs) : Firebase simulé en local.
+{
+  "name": "sablier-connecteur-test",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "test" }],
+  "vars": {
+    "FIREBASE_API_KEY": "cle-test",
+    "FIREBASE_PROJECT_ID": "projet-test",
+    "SABLIER_REFERER": "https://florine.github.io/",
+    "TZ_NAME": "Europe/Paris",
+    "CIMD": "off",
+    "IDENTITY_URL": "http://127.0.0.1:8798",
+    "SECURETOKEN_URL": "http://127.0.0.1:8798",
+    "FIRESTORE_URL": "http://127.0.0.1:8798"
+  }
+}

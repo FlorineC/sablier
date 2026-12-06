@@ -8,15 +8,25 @@
 
 export const MIN_MINUTES = 1;
 export const MAX_MINUTES = 600;
-export const ACCENTS = ["green", "blue", "violet", "pink", "orange", "red", "teal"];
+// Couleurs d'accent : les 16 teintes du thème Obsidian Retroma, dans l'ordre du cercle chromatique.
+export const ACCENT_HEX = Object.freeze({
+  red: "#d32f2f", vermillion: "#ff5722", orange: "#ff9800", amber: "#ffb300", yellow: "#ffeb3b", lime: "#8bc34a",
+  green: "#4caf50", teal: "#009688", cyan: "#00bcd4", blue: "#2196f3", indigo: "#3f51b5", purple: "#673ab7",
+  violet: "#9c27b0", magenta: "#e91e63", rose: "#f48fb1", gray: "#79777e",
+});
+export const ACCENTS = Object.keys(ACCENT_HEX);
+const ACCENT_ALIASES = { pink: "magenta" }; // anciennes couleurs
+// Harmonies (Retroma) : deux couleurs d'appoint tirées de l'accent.
+export const HARMONIES = ["single", "analogous", "analogous-flip", "split", "split-flip", "triadic", "triadic-flip", "mono", "mono-flip"];
 export const CLOCK_STYLES = ["ring", "pie", "digital"];
 export const SOUNDS = ["chime", "bell", "bowl", "marimba", "harp"];
 const LEGACY_SOUNDS = { gong: "bowl", beep: "harp" };
 const ROUTINE_INSERT = ["bottom", "top"];
 export const DEFAULT_SETTINGS = Object.freeze({
   sound: true, autoStartNext: true, defaultMinutes: 25, theme: "auto", showDone: false,
-  clockStyle: "ring", accent: "green", autoAdvance: false, routineInsert: "bottom", soundType: "chime", warnPercent: 0,
+  clockStyle: "ring", accent: "green", autoAdvance: false, routineInsert: "bottom", soundType: "chime", warnPercent: 0, style: "modern", harmony: "single",
 });
+export const STYLES = ["modern", "skeuo", "brutal"];
 export const WARN_PERCENTS = [0, 10, 20, 25, 33, 50];
 const THEMES = ["auto", "light", "dark"];
 const DEFAULT_EMOJI = "🧠";
@@ -59,6 +69,7 @@ export function createState() {
     currentListId: MAIN_LIST_ID,
     later: [],
     done: [],
+    trash: [],
     routines: [],
     settings: { ...DEFAULT_SETTINGS },
     updatedAtMs: 0,
@@ -75,13 +86,32 @@ function normalizeSettings(raw) {
     theme: THEMES.includes(r.theme) ? r.theme : DEFAULT_SETTINGS.theme,
     showDone: typeof r.showDone === "boolean" ? r.showDone : DEFAULT_SETTINGS.showDone,
     clockStyle: CLOCK_STYLES.includes(r.clockStyle) ? r.clockStyle : DEFAULT_SETTINGS.clockStyle,
-    accent: ACCENTS.includes(r.accent) ? r.accent : DEFAULT_SETTINGS.accent,
+    accent: ACCENTS.includes(r.accent) ? r.accent : ACCENT_ALIASES[r.accent] || DEFAULT_SETTINGS.accent,
+    harmony: HARMONIES.includes(r.harmony) ? r.harmony : DEFAULT_SETTINGS.harmony,
     autoAdvance: typeof r.autoAdvance === "boolean" ? r.autoAdvance : DEFAULT_SETTINGS.autoAdvance,
     routineInsert: ROUTINE_INSERT.includes(r.routineInsert) ? r.routineInsert : DEFAULT_SETTINGS.routineInsert,
     soundType: SOUNDS.includes(r.soundType) ? r.soundType : LEGACY_SOUNDS[r.soundType] || DEFAULT_SETTINGS.soundType,
     warnPercent: WARN_PERCENTS.includes(Number(r.warnPercent)) ? Number(r.warnPercent) : DEFAULT_SETTINGS.warnPercent,
+    style: STYLES.includes(r.style) ? r.style : DEFAULT_SETTINGS.style,
   };
 }
+
+// Champs facultatifs d'une tâche : notes, heure prévue, source (d'où elle vient) et auteur.
+export const SOURCE_KINDS = ["routine", "clickup", "cinepride", "goal", "calendar", "manual"];
+export const NOTES_MAX = 1000;
+const HHMM = (v) => { const m = String(v ?? "").trim().match(/^(\d{1,2}):(\d{2})$/); return m && +m[1] < 24 && +m[2] < 60 ? `${pad2(+m[1])}:${m[2]}` : null; };
+function copyTaskExtras(t, raw) {
+  if (typeof raw.notes === "string" && raw.notes.trim()) t.notes = raw.notes.trim().slice(0, NOTES_MAX);
+  const ps = HHMM(raw.plannedStart);
+  if (ps) t.plannedStart = ps;
+  const src = raw.source;
+  if (src && typeof src === "object" && SOURCE_KINDS.includes(src.kind)) {
+    t.source = { kind: src.kind };
+    if (src.ref !== undefined && src.ref !== null && String(src.ref).trim()) t.source.ref = String(src.ref).trim().slice(0, 200);
+  }
+  if (raw.createdBy === "claude" || raw.createdBy === "florine") t.createdBy = raw.createdBy;
+}
+const isDate = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 function normalizeTaskList(arr, seen, extra) {
   const out = [];
@@ -101,6 +131,7 @@ function normalizeTaskList(arr, seen, extra) {
       spentSec: Number.isFinite(spent) && spent > 0 ? Math.floor(spent) : 0,
     };
     if (Number.isFinite(raw.finishByMs)) t.finishByMs = raw.finishByMs;
+    copyTaskExtras(t, raw);
     if (extra) extra(t, raw);
     out.push(t);
   }
@@ -143,6 +174,10 @@ export function normalizeState(raw) {
       normalizeActive(list, l.active);
       list.alertedTaskId = typeof l.alertedTaskId === "string" ? l.alertedTaskId : null;
       if (Number.isFinite(l.finishByMs)) list.finishByMs = l.finishByMs;
+      if (isDate(l.date)) list.date = l.date;
+      if (l.schedule && ["start_at", "end_at"].includes(l.schedule.mode) && HHMM(l.schedule.time)) list.schedule = { mode: l.schedule.mode, time: HHMM(l.schedule.time) };
+      if (l.writtenBy === "claude" || l.writtenBy === "florine") list.writtenBy = l.writtenBy;
+      if (Number.isFinite(l.updatedAtMs)) list.updatedAtMs = l.updatedAtMs;
       return list;
     });
     if (!s.lists.length) s.lists = [newList(MAIN_LIST_ID, MAIN_LIST_NAME)];
@@ -171,7 +206,19 @@ export function normalizeState(raw) {
     t.completedAtMs = Number.isFinite(r.completedAtMs) ? r.completedAtMs : 0;
     t.listId = typeof r.listId === "string" ? r.listId : s.lists[0].id;
     t.listName = typeof r.listName === "string" && r.listName ? r.listName : s.lists[0].name;
+    if (isDate(r.date)) t.date = r.date;
   });
+  s.trash = normalizeTaskList(raw.trash, new Set(), (t, r) => {
+    t.deletedAtMs = Number.isFinite(r.deletedAtMs) ? r.deletedAtMs : 0;
+    t.how = ["delete", "later", "list"].includes(r.how) ? r.how : "delete";
+    if (typeof r.listId === "string") t.listId = r.listId;
+    if (typeof r.listName === "string") t.listName = r.listName;
+    if (isDate(r.date)) t.date = r.date;
+  });
+  s.requests = (Array.isArray(raw.requests) ? raw.requests : [])
+    .filter((x) => x && typeof x.id === "string" && Number.isFinite(x.atMs))
+    .slice(0, REQUESTS_MAX)
+    .map((x) => ({ id: x.id.slice(0, 100), atMs: x.atMs, result: typeof x.result === "string" ? x.result.slice(0, 4000) : "" }));
   const rawRoutines = raw.routines ?? raw.presets;
   s.routines = (Array.isArray(rawRoutines) ? rawRoutines : [])
     .filter((r) => r && typeof r === "object")
@@ -186,6 +233,32 @@ export function normalizeState(raw) {
   s.updatedAtMs = Number.isFinite(raw.updatedAtMs) ? raw.updatedAtMs : 0;
   s.writer = typeof raw.writer === "string" ? raw.writer : null;
   return s;
+}
+
+// ---------------------------------------------------------------- journal des suppressions
+const TRASH_MAX = 2000, TRASH_DAYS = 90;
+export const REQUESTS_MAX = 50;
+// Note une tâche qui quitte une liste sans être faite (mute `s`).
+function logRemoval(s, list, task, now, how) {
+  const { finishByMs, ...t } = task;
+  const entry = { ...t, deletedAtMs: now, how, listId: list.id, listName: list.name };
+  if (list.date) entry.date = list.date;
+  const limit = now - TRASH_DAYS * 86400000;
+  s.trash = [entry, ...(s.trash || []).filter((x) => x.deletedAtMs >= limit)].slice(0, TRASH_MAX);
+}
+
+// Heure de modification du CONTENU des listes (tâches, titres, durées, notes, jalons, horaire), pas du minuteur.
+const listPrint = (l) => JSON.stringify([l.name, l.date, l.schedule, l.finishByMs, l.tasks.map((t) => [t.id, t.title, t.minutes, t.emoji, t.notes, t.plannedStart, t.finishByMs])]);
+export function stampLists(prev, next, now) {
+  if (!prev || !next || prev === next) return next;
+  let changed = false;
+  const lists = next.lists.map((l) => {
+    const p = prev.lists.find((x) => x.id === l.id);
+    if (p && listPrint(p) === listPrint(l)) return l;
+    changed = true;
+    return { ...l, updatedAtMs: now };
+  });
+  return changed ? { ...next, lists } : next;
 }
 
 // ---------------------------------------------------------------- saisie
@@ -344,10 +417,12 @@ export function renameList(state, listId, name) {
   getList(s, listId).name = n;
   return s;
 }
-export function deleteList(state, listId) {
+export function deleteList(state, listId, now = Date.now()) {
   const idx = state.lists.findIndex((l) => l.id === listId);
   if (idx < 0 || state.lists.length < 2) return state;
   const s = clone(state);
+  const gone = s.lists[idx];
+  for (const t of [...gone.tasks].reverse()) logRemoval(s, gone, t, now, "list");
   s.lists.splice(idx, 1);
   if (s.currentListId === listId) s.currentListId = (s.lists[idx] || s.lists[idx - 1]).id;
   return s;
@@ -390,6 +465,8 @@ export function updateTask(state, taskId, patch = {}) {
     if (v) t.title = v;
   }
   if ("minutes" in patch) { const m = toMinutes(patch.minutes); if (m !== null) t.minutes = m; }
+  if ("notes" in patch) { const n = String(patch.notes ?? "").trim().slice(0, NOTES_MAX); if (n) t.notes = n; else delete t.notes; }
+  if ("plannedStart" in patch) { const p = HHMM(patch.plannedStart); if (p) t.plannedStart = p; else delete t.plannedStart; }
   if ("durationSec" in patch) {
     const d = Number(patch.durationSec);
     if (Number.isFinite(d) && d >= 1) t.minutes = clamp(Math.round((d / 60) * 1e4) / 1e4, 1 / 60, MAX_MINUTES);
@@ -408,6 +485,8 @@ export function deleteTask(state, taskId, now = Date.now()) {
   const wasRunning = wasActive && listRunning(list);
   const by = wasActive ? list.active.startedBy : null;
   handOverGap(list, idx);
+  if (wasActive) accumulate(list, now);
+  logRemoval(s, list, list.tasks[idx], now, "delete");
   list.tasks.splice(idx, 1);
   if (wasActive) {
     const next = list.tasks[0];
@@ -684,7 +763,10 @@ function completeInternal(state, listId, now, taskId, forceStart) {
   const wasRunning = wasActive && listRunning(list);
   if (wasActive) accumulate(list, now);
   const [t] = list.tasks.splice(idx, 1);
-  s.done.unshift({ id: t.id, title: t.title, emoji: t.emoji, minutes: t.minutes, spentSec: t.spentSec, completedAtMs: now, listId: list.id, listName: list.name });
+  const { finishByMs: _f, ...rest } = t;
+  const entry = { ...rest, completedAtMs: now, listId: list.id, listName: list.name };
+  if (list.date) entry.date = list.date;
+  s.done.unshift(entry);
   if (list.alertedTaskId === targetId) list.alertedTaskId = null;
   if (wasActive) {
     const next = list.tasks[0];
@@ -758,6 +840,7 @@ export function moveToLater(state, taskId, now) {
   const { list, idx } = locate(s, taskId);
   if (list.active && list.active.taskId === taskId) { accumulate(list, now); list.active = null; }
   handOverGap(list, idx);
+  logRemoval(s, list, list.tasks[idx], now, "later");
   s.later.push(list.tasks.splice(idx, 1)[0]);
   return s;
 }
@@ -787,7 +870,7 @@ export function reopenDone(state, id, fallbackListId) {
   const idx = state.done.findIndex((t) => t.id === id);
   if (idx < 0) return state;
   const s = clone(state);
-  const [{ completedAtMs, listId, listName, ...t }] = s.done.splice(idx, 1);
+  const [{ completedAtMs, listId, listName, date, ...t }] = s.done.splice(idx, 1);
   const target = getList(s, listId) || getList(s, fallbackListId) || s.lists[0];
   target.tasks.push(t);
   return s;
@@ -899,12 +982,143 @@ export function updateSettings(state, patch = {}) {
   if (ROUTINE_INSERT.includes(patch.routineInsert)) cur.routineInsert = patch.routineInsert;
   if (SOUNDS.includes(patch.soundType)) cur.soundType = patch.soundType;
   if ("warnPercent" in patch && WARN_PERCENTS.includes(Number(patch.warnPercent))) cur.warnPercent = Number(patch.warnPercent);
+  if (STYLES.includes(patch.style)) cur.style = patch.style;
+  if (HARMONIES.includes(patch.harmony)) cur.harmony = patch.harmony;
   return s;
 }
 
 // ---------------------------------------------------------------- synchro
+// Horodatage strictement croissant : une modification est toujours datée après la version dont elle part,
+// même si l'horloge de cet appareil retarde sur celle d'un autre (sinon elle passerait pour plus ancienne).
+export function nextStamp(prevMs, now) {
+  return Math.max(Math.round(Number(now) || 0), (Number(prevMs) || 0) + 1);
+}
 export function stamp(state, now, clientId) {
-  return { ...state, updatedAtMs: now, writer: clientId ?? null };
+  return { ...state, updatedAtMs: nextStamp(state.updatedAtMs, now), writer: clientId ?? null };
+}
+// Date une modification (prev → next) : l'état et les listes dont le contenu a changé reçoivent la même heure.
+export function commitStamp(prev, next, now, writer) {
+  const t = nextStamp(Math.max(Number(prev && prev.updatedAtMs) || 0, Number(next.updatedAtMs) || 0), now);
+  return { ...stampLists(prev, next, t), updatedAtMs: t, writer: writer ?? null };
+}
+
+// ---------------------------------------------------------------- fusion (synchro)
+// Fusion à trois voies. `base` : la dernière version du serveur que cet appareil connaissait ;
+// `local` : cet appareil, modifié depuis ; `remote` : le serveur, modifié ailleurs entre-temps.
+// Chaque changement fait d'un côté depuis la version commune est gardé, au niveau le plus fin :
+// - tâche : chaque champ (titre, durée, temps passé, notes…) modifié d'un seul côté garde sa modification ;
+//   le même champ modifié des deux côtés : la version du serveur (signalé dans `conflicts`) ;
+// - une tâche supprimée, terminée ou déplacée d'un côté l'est aussi dans la fusion, même si l'autre
+//   côté l'avait modifiée : une suppression l'emporte (les tâches d'hier ne reviennent pas) ;
+// - une tâche créée d'un côté est gardée, à sa place ; l'ordre est celui du côté qui a réordonné ;
+// - une liste créée d'un côté est gardée ; supprimée d'un côté et modifiée de l'autre : gardée ;
+// - routines, « Plus tard », réglages : même règle ; terminées, suppressions, requêtes : réunies.
+const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const withoutSync = (s) => ({ ...s, updatedAtMs: 0, writer: null, currentListId: null });
+// Objet plat : chaque champ modifié d'un seul côté garde sa modification (champs ignorés : `skip`).
+function merge3(l, r, b, clash, skip = []) {
+  const out = {};
+  for (const k of new Set([...Object.keys(r), ...Object.keys(l)])) {
+    const lv = l[k], rv = r[k], bv = b ? b[k] : undefined;
+    let v;
+    if (skip.includes(k) || sameJson(lv, bv)) v = rv;
+    else if (sameJson(rv, bv)) v = lv;
+    else { v = rv; if (!sameJson(lv, rv)) clash(); }
+    if (v !== undefined) out[k] = v;
+  }
+  return out;
+}
+// Éléments à identifiant (tâches, routines) : ajouts, suppressions, champs et ordre fusionnés.
+function mergeItems(lItems, rItems, bItems, known, clash) {
+  const bI = new Map((bItems || []).map((x) => [x.id, x])), lI = new Map(lItems.map((x) => [x.id, x])), rI = new Map(rItems.map((x) => [x.id, x]));
+  const kept = new Map();
+  for (const x of rItems) {
+    const bx = bI.get(x.id), lx = lI.get(x.id);
+    if (bx && !lx) continue; // supprimé ici : la suppression l'emporte
+    kept.set(x.id, lx ? merge3(lx, x, bx, clash) : x);
+  }
+  for (const x of lItems) {
+    if (rI.has(x.id)) continue;
+    if (bI.has(x.id) || known.has(x.id)) { if (bI.has(x.id) && !sameJson(x, bI.get(x.id))) clash(); continue; } // supprimé ailleurs
+    kept.set(x.id, x); // créé ici
+  }
+  const common = (arr) => arr.map((x) => x.id).filter((id) => bI.has(id) && lI.has(id) && rI.has(id));
+  const lMoved = !sameJson(common(lItems), common(bItems || [])), rMoved = !sameJson(common(rItems), common(bItems || []));
+  const [first, second] = lMoved && !rMoved ? [lItems, rItems] : [rItems, lItems];
+  const seq = first.map((x) => x.id).filter((id) => kept.has(id));
+  const ids = second.map((x) => x.id);
+  ids.forEach((id, i) => {
+    if (!kept.has(id) || seq.includes(id)) return;
+    let at = -1; // juste avant sa voisine d'après ; ajouté en fin de son côté : à la fin
+    for (let j = i + 1; j < ids.length && at < 0; j++) { const k = seq.indexOf(ids[j]); if (k >= 0) at = k; }
+    seq.splice(at < 0 ? seq.length : at, 0, id);
+  });
+  return seq.map((id) => kept.get(id));
+}
+export function mergeStates(local, remote, base, now, writer) {
+  const B = base || null;
+  const quiet = () => {};
+  const bLists = new Map((B ? B.lists : []).map((l) => [l.id, l]));
+  const lLists = new Map(local.lists.map((l) => [l.id, l]));
+  const rIds = new Set(remote.lists.map((l) => l.id));
+  const known = new Set(); // tâches que le serveur ou la version commune connaissent, où qu'elles soient
+  for (const l of remote.lists) for (const t of l.tasks) known.add(t.id);
+  for (const t of [...remote.later, ...remote.done, ...(remote.trash || [])]) known.add(t.id);
+  if (B) for (const l of B.lists) for (const t of l.tasks) known.add(t.id);
+  if (B) for (const t of B.later) known.add(t.id);
+
+  const conflicts = [];
+  const lists = [];
+  for (const r of remote.lists) {
+    const l = lLists.get(r.id), b = bLists.get(r.id);
+    const rChanged = !b || !sameJson(r, b);
+    if (!l) {
+      if (!b || rChanged) lists.push(r); // créée sur le serveur, ou modifiée là-bas après sa suppression ici
+      continue; // supprimée ici, inchangée là-bas : reste supprimée
+    }
+    const lChanged = !b || !sameJson(l, b);
+    if (!lChanged || sameJson(l, r)) { lists.push(r); continue; }
+    if (!rChanged) { lists.push(l); continue; }
+    let clashed = false;
+    const clash = b ? () => { clashed = true; } : quiet;
+    const { tasks: lt, ...lf } = l, { tasks: rt, ...rf } = r, { tasks: bt, ...bf } = b || { tasks: [] };
+    const out = { ...merge3(lf, rf, b ? bf : undefined, clash, ["updatedAtMs"]), tasks: mergeItems(lt, rt, bt, known, clash) };
+    if (out.active && !out.tasks.some((t) => t.id === out.active.taskId)) out.active = null;
+    lists.push(out);
+    if (clashed) conflicts.push(r.name);
+  }
+  local.lists.forEach((l, i) => {
+    if (rIds.has(l.id)) return;
+    const b = bLists.get(l.id);
+    if (b && sameJson(l, b)) return; // supprimée sur le serveur, inchangée ici
+    const before = local.lists.slice(0, i).reverse().find((x) => lists.some((y) => y.id === x.id));
+    const at = before ? lists.findIndex((y) => y.id === before.id) + 1 : 0;
+    lists.splice(at, 0, l); // créée ici (ou modifiée ici après sa suppression là-bas), à sa place
+  });
+  if (!lists.length) lists.push(remote.lists[0] || local.lists[0]);
+
+  const inLists = new Set(lists.flatMap((l) => l.tasks.map((t) => t.id)));
+  const later = mergeItems(local.later, remote.later, B ? B.later : null, known, quiet).filter((t) => !inLists.has(t.id));
+  const routineIds = new Set([...remote.routines, ...(B ? B.routines : [])].map((x) => x.id));
+  const routines = mergeItems(local.routines, remote.routines, B ? B.routines : null, routineIds, quiet);
+  const settings = merge3(local.settings, remote.settings, B ? B.settings : undefined, quiet);
+  const unionBy = (a, b, key, sortKey, max) => {
+    const seen = new Set(), out = [];
+    for (const x of [...a, ...b]) { const k = key(x); if (seen.has(k)) continue; seen.add(k); out.push(x); }
+    out.sort((x, y) => (y[sortKey] || 0) - (x[sortKey] || 0));
+    return max ? out.slice(0, max) : out;
+  };
+  const done = unionBy(remote.done, local.done, (t) => t.id, "completedAtMs").filter((t) => !inLists.has(t.id));
+  const trash = unionBy(remote.trash || [], local.trash || [], (t) => t.id + "@" + t.deletedAtMs, "deletedAtMs", TRASH_MAX);
+  const requests = unionBy(remote.requests || [], local.requests || [], (x) => x.id, "atMs", REQUESTS_MAX);
+
+  const merged = { ...remote, lists, later, done, trash, requests, routines, settings };
+  merged.currentListId = lists.some((l) => l.id === local.currentListId) ? local.currentListId
+    : lists.some((l) => l.id === remote.currentListId) ? remote.currentListId : lists[0].id;
+  // Rien de plus que le serveur : on reprend sa version telle quelle (pas de nouvelle écriture).
+  if (sameJson(withoutSync(normalizeState(merged)), withoutSync(normalizeState(remote)))) return { state: { ...remote, currentListId: merged.currentListId }, conflicts };
+  const t = nextStamp(Math.max(Number(local.updatedAtMs) || 0, Number(remote.updatedAtMs) || 0), now);
+  return { state: normalizeState(stampLists(remote, { ...merged, updatedAtMs: t, writer: writer ?? null }, t)), conflicts };
 }
 
 export function shouldApplyRemote(local, remote, clientId) {
@@ -1299,4 +1513,94 @@ export function moveFinishBy(state, listId, fromTaskId, toTaskId) {
   if (fromTaskId) delete list.tasks.find((t) => t.id === fromTaskId).finishByMs; else delete list.finishByMs;
   list.tasks.find((t) => t.id === toTaskId).finishByMs = ms;
   return s;
+}
+
+// ---------------------------------------------------------------- palettes (OKLCH, comme Retroma)
+// Toutes les couleurs de l'interface sont tirées de l'accent et de l'harmonie choisis, puis ajustées
+// pour garder un contraste AA (4,6:1) sur les fonds de chaque thème : rien n'est illisible, quelle que soit la teinte.
+const toLin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const toGam = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+export function hexToOklch(hex) {
+  const n = parseInt(String(hex).replace("#", ""), 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((x) => toLin(x / 255));
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+  const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+  const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  return { L, C: Math.hypot(A, B), H: ((Math.atan2(B, A) * 180) / Math.PI + 360) % 360 };
+}
+function oklchLin(L, C, H) {
+  const h = (H * Math.PI) / 180, A = C * Math.cos(h), B = C * Math.sin(h);
+  const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3;
+  const m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3;
+  const s = (L - 0.0894841775 * A - 1.291485548 * B) ** 3;
+  return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s];
+}
+const inGamut = (rgb) => rgb.every((c) => c >= -1e-4 && c <= 1 + 1e-4);
+export function oklchToHex(L, C, H) {
+  let rgb = oklchLin(L, C, H);
+  if (!inGamut(rgb)) { // hors de l'écran sRGB : on réduit la saturation, pas la clarté
+    let lo = 0, hi = C;
+    for (let i = 0; i < 22; i++) { const mid = (lo + hi) / 2; if (inGamut(oklchLin(L, mid, H))) lo = mid; else hi = mid; }
+    rgb = oklchLin(L, lo, H);
+  }
+  return "#" + rgb.map((c) => Math.round(Math.min(1, Math.max(0, toGam(Math.min(1, Math.max(0, c))))) * 255).toString(16).padStart(2, "0")).join("");
+}
+export function luminance(hex) {
+  const n = parseInt(String(hex).replace("#", ""), 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((x) => toLin(x / 255));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+export const contrastRatio = (a, b) => { const x = luminance(a), y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+// Fonds de référence les plus défavorables : le plus foncé des fonds clairs (pastilles, faces) et le plus clair des fonds sombres.
+const REF_LIGHT = 0.72, REF_DARK = 0.065, AA = 4.6;
+function readable(L, C, H, dark) {
+  for (let i = 0; i < 60; i++) {
+    const hex = oklchToHex(L, C, H), y = luminance(hex);
+    if (dark ? (y + 0.05) / (REF_DARK + 0.05) >= AA : (REF_LIGHT + 0.05) / (y + 0.05) >= AA) return hex;
+    L = Math.min(0.99, Math.max(0.05, L + (dark ? 0.01 : -0.01)));
+  }
+  return oklchToHex(L, C, H);
+}
+function hslHue(hex) {
+  const n = parseInt(hex.slice(1), 16), r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
+  if (!d) return 0;
+  const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return Math.round((h * 60 + 360) % 360);
+}
+const ROTATIONS = { analogous: [330, 30], split: [150, 210], triadic: [120, 240] };
+// Palette complète pour un accent, une harmonie et un mode (clair / sombre).
+export function palette(accent, harmony = "single", dark = false) {
+  const base = hexToOklch(ACCENT_HEX[accent] || ACCENT_HEX[ACCENT_ALIASES[accent]] || ACCENT_HEX.green);
+  const H = base.H, gray = base.C < 0.04;
+  const C0 = gray ? 0.012 : 0.135, Cs = gray ? 0.008 : 0.05, Cp = gray ? 0.02 : 0.15, Ct = gray ? 0.004 : 0.028;
+  const kind = String(harmony || "single").replace("-flip", ""), flip = /-flip$/.test(harmony || "");
+  // [décalage de teinte, facteur de saturation, décalage de clarté] des deux couleurs d'appoint
+  let extra = [[0, 1, 0], [0, 1, 0]];
+  if (ROTATIONS[kind]) extra = ROTATIONS[kind].map((r) => [r, 1, 0]);
+  if (kind === "mono") extra = [[0, 0.75, dark ? 0.08 : -0.1], [0, 0.4, dark ? -0.03 : 0.02]];
+  if (flip) extra = [extra[1], extra[0]];
+  const tone = ([dh, kc, dl]) => {
+    const h = (H + dh) % 360;
+    return {
+      fg: readable((dark ? 0.8 : 0.52) + dl, C0 * kc, h, dark),
+      soft: oklchToHex(dark ? 0.31 : 0.925, Cs * Math.max(kc, 0.6), h),
+      pop: oklchToHex((dark ? 0.82 : 0.86) + (h > 75 && h < 135 ? 0.07 : 0), Cp * kc, h), // jaunes et verts-jaunes : plus clairs pour rester éclatants
+    };
+  };
+  const a1 = tone([0, 1, 0]), a2 = tone(extra[0]), a3 = tone(extra[1]);
+  const t = (L, k = 1) => oklchToHex(L, Ct * k, H);
+  return {
+    accent: a1.fg, soft: a1.soft, pop: a1.pop, ink: dark ? "#101114" : "#ffffff",
+    accent2: a2.fg, soft2: a2.soft, pop2: a2.pop, accent3: a3.fg, soft3: a3.soft, pop3: a3.pop,
+    // teintes neutres (papier, faces, traits) penchées vers l'accent
+    paper: dark ? t(0.17) : t(0.945, 1.1), paper2: dark ? t(0.14) : t(0.9, 1.3),
+    face: dark ? t(0.225) : t(0.99, 0.4), face2: dark ? t(0.27) : t(0.94, 0.9), face3: dark ? t(0.33) : t(0.875, 1.2),
+    line: dark ? t(0.07, 0.6) : t(0.27, 0.9), rule: dark ? t(0.38) : t(0.8, 1.1),
+    inkT: dark ? t(0.94, 0.4) : t(0.22, 0.8), mutedT: dark ? t(0.8, 0.5) : t(0.38, 0.8),
+    hue: hslHue(a1.fg), // pour les teintes hsl(var(--hue) …) des fonds
+  };
 }

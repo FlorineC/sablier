@@ -20,9 +20,33 @@ export function setupAlarms() {
   })();
 }
 
+// Notifications déjà affichées : on ne garde que celles de tâches encore en cours.
+let deliveredKey = null;
+function cleanDelivered(ln, state) {
+  const live = state.lists.filter((l) => l.active && l.active.startedAtMs !== null && l.active.startedAtMs !== undefined).map((l) => l.active.taskId);
+  const key = JSON.stringify(live);
+  if (key === deliveredKey || typeof ln.getDeliveredNotifications !== "function") return;
+  deliveredKey = key;
+  queue = queue.then(async () => {
+    try {
+      const { notifications } = await ln.getDeliveredNotifications();
+      const stale = (notifications || []).filter((n) => !(n.extra && live.includes(n.extra.taskId)));
+      if (stale.length) await ln.removeDeliveredNotifications({ notifications: stale });
+    } catch { /* indisponible */ }
+  });
+}
+// Retour dans l'appli : les notifications affichées ne servent plus.
+export function clearDelivered() {
+  const ln = plugin();
+  if (!ln || typeof ln.removeAllDeliveredNotifications !== "function") return;
+  deliveredKey = null;
+  queue = queue.then(() => ln.removeAllDeliveredNotifications()).catch(() => {});
+}
+
 export function syncAlarms(state, now, opts = {}) {
   const ln = plugin();
   if (!ln) return;
+  cleanDelivered(ln, state);
   const alarms = C.upcomingAlarms(state, now, opts);
   const key = JSON.stringify(alarms.map((a) => [a.id, a.atMs, a.title, a.listName, a.kind]));
   if (key === lastKey) return;
@@ -39,6 +63,8 @@ export function syncAlarms(state, now, opts = {}) {
             title: a.kind === "warn" ? `⏳ ${a.listName}` : `⏰ ${a.listName}`,
             body: a.kind === "warn" ? `${a.emoji} « ${a.title} » : plus que ${a.leftMin} min` : `${a.emoji} « ${a.title} » : temps écoulé`,
             channelId: "sablier",
+            autoCancel: true, // toucher la notification la retire
+            extra: { taskId: a.taskId, listId: a.listId, kind: a.kind },
             schedule: { at: new Date(a.atMs), allowWhileIdle: true },
           })),
         });

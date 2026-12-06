@@ -1,0 +1,73 @@
+// Serveur MCP minimal (JSON-RPC 2.0 sur HTTP « Streamable HTTP », réponses JSON, sans état).
+import { TOOLS as GENERAL_TOOLS, INSTRUCTIONS, runTool, ToolError } from "./tools.js";
+import { DAY_TOOLS, DAY_TOOL_NAMES, runDayTool, DayError } from "./days.js";
+
+export const TOOLS = [...DAY_TOOLS, ...GENERAL_TOOLS];
+
+export const SUPPORTED_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+export const SERVER_INFO = { name: "sablier", title: "Sablier", version: "1.0.0" };
+
+const ok = (id, result) => ({ jsonrpc: "2.0", id, result });
+const err = (id, code, message) => ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
+
+export async function handleRpc(msg, ctx) {
+  if (!msg || msg.jsonrpc !== "2.0" || typeof msg.method !== "string") return err(msg && msg.id, -32600, "Requête JSON-RPC invalide");
+  const isNotification = !("id" in msg);
+  const { id, method, params = {} } = msg;
+  if (isNotification) return null; // notifications/initialized, notifications/cancelled…
+  switch (method) {
+    case "initialize": {
+      const wanted = params.protocolVersion;
+      return ok(id, {
+        protocolVersion: SUPPORTED_VERSIONS.includes(wanted) ? wanted : SUPPORTED_VERSIONS[0],
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: SERVER_INFO,
+        instructions: INSTRUCTIONS,
+      });
+    }
+    case "ping": return ok(id, {});
+    case "tools/list": return ok(id, { tools: TOOLS });
+    case "tools/call": {
+      const tool = TOOLS.find((t) => t.name === params.name);
+      if (!tool) return err(id, -32602, `Outil inconnu : ${params.name}`);
+      const opts = { now: ctx.now ? ctx.now() : Date.now(), tz: ctx.tz };
+      if (DAY_TOOL_NAMES.has(params.name)) {
+        try {
+          const result = await runDayTool(params.name, params.arguments || {}, ctx.store, opts);
+          return ok(id, { content: [{ type: "text", text: JSON.stringify(result) }], isError: false });
+        } catch (e) {
+          const error = e instanceof DayError ? { code: e.code, message: e.message, ...e.extra }
+            : e && e.code ? { code: "unavailable", message: e.message } : { code: "internal", message: `Erreur interne : ${e && e.message}` };
+          return ok(id, { content: [{ type: "text", text: JSON.stringify({ error }) }], isError: true });
+        }
+      }
+      try {
+        const text = await runTool(params.name, params.arguments || {}, ctx.store, opts);
+        return ok(id, { content: [{ type: "text", text }], isError: false });
+      } catch (e) {
+        const message = e instanceof ToolError || (e && e.code) ? e.message : `Erreur interne : ${e && e.message}`;
+        return ok(id, { content: [{ type: "text", text: message }], isError: true });
+      }
+    }
+    case "resources/list": return ok(id, { resources: [] });
+    case "prompts/list": return ok(id, { prompts: [] });
+    default: return err(id, -32601, `Méthode non prise en charge : ${method}`);
+  }
+}
+
+// Point d'entrée HTTP du point de terminaison MCP.
+export async function handleMcpHttp(request, ctx) {
+  if (request.method === "GET" || request.method === "DELETE") {
+    return new Response(null, { status: 405, headers: { Allow: "POST" } });
+  }
+  if (request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
+  let body;
+  try { body = await request.json(); } catch { return Response.json(err(null, -32700, "JSON invalide"), { status: 400 }); }
+  const batch = Array.isArray(body);
+  const replies = (await Promise.all((batch ? body : [body]).map((m) => handleRpc(m, ctx)))).filter(Boolean);
+  if (!replies.length) return new Response(null, { status: 202 });
+  const headers = { "Content-Type": "application/json" };
+  const v = request.headers.get("mcp-protocol-version");
+  if (v) headers["MCP-Protocol-Version"] = v;
+  return new Response(JSON.stringify(batch ? replies : replies[0]), { headers });
+}

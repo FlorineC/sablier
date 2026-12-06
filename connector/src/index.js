@@ -1,0 +1,116 @@
+// Connecteur MCP « Sablier » pour Claude, sur Cloudflare Workers.
+//  - /authorize : page de connexion (compte Sablier = Firebase e-mail/mot de passe) et autorisation ;
+//  - /token, /register, /.well-known/* : serveur OAuth 2.1 (bibliothèque de Cloudflare) ;
+//  - /mcp : le serveur MCP, protégé par jeton ; il lit et écrit le document Firestore de l'utilisatrice.
+import { OAuthProvider, AuthorizationError, CimdFetchError } from "@cloudflare/workers-oauth-provider";
+import * as C from "../../docs/core.js";
+import emojiData from "../../docs/vendor/emoji-fr.json";
+import { firebaseConfig, signIn, idTokenFor, firestoreStore, FirebaseError } from "./firebase.js";
+import { handleMcpHttp } from "./mcp.js";
+import { loginPage, messagePage } from "./page.js";
+
+C.registerEmojiData(emojiData);
+
+const pageHeaders = (h) => { h.set("Content-Type", "text/html; charset=utf-8"); return h; };
+
+async function authorize(request, env) {
+  const oauth = env.OAUTH_PROVIDER;
+  try {
+    if (request.method === "GET") {
+      const authReq = await oauth.parseAuthRequest(request);
+      const details = await oauth.describeConsent(authReq);
+      const consent = await oauth.beginConsent(authReq);
+      return new Response(loginPage({ details, handle: consent.handle }), { headers: pageHeaders(consent.headers) });
+    }
+    if (request.method !== "POST") return messagePage("Méthode non prise en charge", "", 405);
+    const form = await request.formData();
+    const handle = String(form.get("handle") || "");
+    if (form.get("decision") !== "approve") {
+      const denied = await oauth.denyConsent(request, handle);
+      return new Response(null, { status: 302, headers: denied.headers });
+    }
+    const email = String(form.get("email") || "").trim();
+    const password = String(form.get("password") || "");
+    let user;
+    try {
+      user = await signIn(firebaseConfig(env), email, password);
+    } catch (e) {
+      if (!(e instanceof FirebaseError)) throw e;
+      // On réaffiche la page avec la même poignée (elle n'est consommée qu'à l'approbation).
+      const details = await describeFromHandle(oauth, request, handle);
+      const h = new Headers({ "X-Frame-Options": "DENY", "Content-Security-Policy": "frame-ancestors 'none'" });
+      return new Response(loginPage({ details, handle, error: e.message, email }), { status: 401, headers: pageHeaders(h) });
+    }
+    const approved = await oauth.approveConsent(request, handle, {});
+    const { redirectTo } = await oauth.completeAuthorization({
+      request: approved.request,
+      userId: user.uid,
+      metadata: { email: user.email },
+      scope: approved.request.scope,
+      props: { uid: user.uid, email: user.email, refreshToken: user.refreshToken },
+    });
+    approved.headers.set("Location", redirectTo);
+    return new Response(null, { status: 302, headers: approved.headers });
+  } catch (error) {
+    if (error instanceof AuthorizationError && error.redirectTo) return Response.redirect(error.redirectTo, 302);
+    if (error instanceof AuthorizationError) return messagePage("Connexion impossible", `${error.description || error.message}. Relance la connexion depuis Claude.`);
+    if (error instanceof CimdFetchError) return messagePage("Application non vérifiée", "Les informations de l'application n'ont pas pu être vérifiées.");
+    throw error;
+  }
+}
+// Détails à réafficher après un mot de passe refusé (sans consommer la poignée).
+async function describeFromHandle(oauth, request, handle) {
+  const url = new URL(request.url);
+  const params = url.searchParams;
+  try {
+    if (params.get("client_id")) return await oauth.describeConsent(await oauth.parseAuthRequest(new Request(url, { method: "GET" })));
+  } catch { /* repli ci-dessous */ }
+  return { clientName: "Claude", redirectHost: "", redirectIsLoopback: false, scope: [] };
+}
+
+const apiHandler = {
+  async fetch(request, env, ctx) {
+    const props = ctx.props || {};
+    if (!props.uid || !props.refreshToken) return new Response("Jeton sans compte Sablier", { status: 401 });
+    const cfg = firebaseConfig(env);
+    const store = firestoreStore(cfg, props.uid, () => idTokenFor(cfg, props));
+    return handleMcpHttp(request, { store, tz: env.TZ_NAME || "Europe/Paris" });
+  },
+};
+
+const defaultHandler = {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname === "/authorize") return authorize(request, env);
+    if (url.pathname === "/") return messagePage("Connecteur Sablier", "Ajoute l'adresse " + url.origin + "/mcp comme connecteur personnalisé dans Claude.", 200);
+    return new Response("Not found", { status: 404 });
+  },
+};
+
+// Le fournisseur OAuth est construit à la première requête : l'adresse publique (resource)
+// est celle du Worker, connue seulement à ce moment-là.
+const providers = new Map();
+function providerFor(origin, env) {
+  if (!providers.has(origin)) {
+    providers.set(origin, new OAuthProvider({
+      apiRoute: "/mcp",
+      apiHandler,
+      defaultHandler,
+      authorizeEndpoint: "/authorize",
+      tokenEndpoint: "/token",
+      clientRegistrationEndpoint: "/register",
+      scopesSupported: ["sablier", "offline_access"],
+      requiredScopes: ["sablier"],
+      resourceMetadata: { resource: `${origin}/mcp`, authorization_servers: [origin], resource_name: "Sablier" },
+      clientIdMetadataDocumentEnabled: env.CIMD !== "off",
+      refreshTokenIdleTTL: 90 * 24 * 3600,
+    }));
+  }
+  return providers.get(origin);
+}
+
+export default {
+  fetch(request, env, ctx) {
+    return providerFor(new URL(request.url).origin, env).fetch(request, env, ctx);
+  },
+};

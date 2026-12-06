@@ -16,10 +16,12 @@
   <h1 class="visually-hidden">Sablier</h1>
 
   <div class="listbar-wrap" id="listBarWrap">
-    <button class="chip-arrow" id="listPrev" aria-label="Listes précédentes" data-icon="chevL" hidden></button>
-    <div class="listbar" id="listBar" role="toolbar" aria-label="Listes"></div>
-    <button class="chip-arrow" id="listNext" aria-label="Listes suivantes" data-icon="chevR" hidden></button>
-    <button class="chip-btn" id="addList" aria-label="Nouvelle liste" title="Nouvelle liste" data-icon="plus"></button>
+    <button class="chip-arrow" id="listPrev" aria-label="Liste précédente" title="Liste précédente ([)" data-icon="chevL" hidden></button>
+    <button class="list-picker" id="listPicker" aria-haspopup="dialog">
+      <span class="dot" aria-hidden="true"></span><span class="picker-name" id="curListName"></span><span class="chip-time" id="curListTime"></span>
+      <span class="others-badge" id="othersBadge" hidden><span aria-hidden="true" id="othersBadgeVis"></span><span class="visually-hidden" id="othersBadgeSr"></span></span><span class="visually-hidden">, changer de liste</span><span class="picker-caret" data-icon="down" aria-hidden="true"></span>
+    </button>
+    <button class="chip-arrow" id="listNext" aria-label="Liste suivante" title="Liste suivante (])" data-icon="chevR" hidden></button>
     <button class="chip-btn solid" id="listMenu" aria-label="Gérer la liste ouverte" title="Gérer la liste" data-icon="more"></button>
   </div>
 
@@ -68,7 +70,8 @@
           </div>
           <div class="now-text">
             <h2 class="now-title"><button type="button" class="now-emoji" id="nowEmoji" title="Changer l'emoji" aria-label="Changer l'emoji"></button><span id="nowTitle"></span></h2>
-            <div class="now-meta" id="nowMeta"><span id="nowPlanned"></span><span id="nowInfo"></span></div>
+            <div class="now-meta" id="nowMeta"><span id="nowPlanned"></span><span id="nowInfo"></span><span id="nowAt" class="planned-start"></span></div>
+            <p class="task-notes now-notes" id="nowNotes" hidden></p>
           </div>
         </div>
         <div class="progress" id="nowProgress" aria-hidden="true"><div class="bar"></div></div>
@@ -187,7 +190,11 @@
         <label class="setting"><span>Thème</span>
           <select id="setTheme"><option value="auto">Automatique</option><option value="light">Clair</option><option value="dark">Sombre</option></select>
         </label>
+        <label class="setting"><span>Style</span>
+          <select id="setStyle"><option value="modern">Moderne</option><option value="skeuo">Rétro</option><option value="brutal">Néobrutaliste</option></select>
+        </label>
         <div class="setting column"><span>Couleur</span><div class="swatches" id="setAccent" role="group" aria-label="Couleur d'accentuation"></div></div>
+        <div class="setting column"><span>Harmonie</span><div class="harmonies" id="setHarmony" role="group" aria-label="Harmonie de couleurs"></div></div>
         <div id="accountGroup" class="settings" hidden>
           <p class="set-group">Compte &amp; synchronisation</p>
           <div class="setting column"><span id="accountEmail"></span>
@@ -216,6 +223,7 @@
       <div class="swipe-reveal" aria-hidden="true"><span data-icon="check"></span> Terminer</div>
       <div class="swipe-reveal up" aria-hidden="true"><span data-icon="trash"></span> Supprimer</div>
       <div class="focus-head"><span class="focus-emoji" id="focusEmoji" aria-hidden="true"></span><h2 class="focus-title" id="focusTitle"></h2></div>
+      <p class="task-notes focus-notes" id="focusNotes" hidden></p>
       <div class="ring-wrap" id="focusClock">
         <svg class="pie-svg" id="focusPie" viewBox="0 0 240 240" aria-hidden="true" hidden>
           <circle class="dial-face" cx="120" cy="120" r="118"></circle>
@@ -276,6 +284,11 @@
       <div class="emoji-recent" id="emojiRecentWrap" hidden><span>Récents</span><div id="emojiRecent"></div></div>
       <div class="emoji-cats" id="emojiCats" role="tablist" aria-label="Catégories d'emoji"></div>
       <div class="emoji-grid" id="emojiGrid" role="listbox" aria-label="Emojis"></div>
+    </div>
+    <label class="field ts-notes"><span>Notes</span><textarea id="tsNotes" rows="3" maxlength="1000" placeholder="Lien, mot de passe, détails…"></textarea></label>
+    <div class="ts-finish">
+      <label for="tsPlannedStart" data-icon="later"><span>Heure prévue</span></label>
+      <input type="time" id="tsPlannedStart">
     </div>
     <div class="ts-finish">
       <label for="tsFinishBy" data-icon="flag"><span>Finir cette tâche avant</span></label>
@@ -354,6 +367,15 @@
       <button class="btn primary" id="authLogin">Se connecter</button>
     </div>
     <button class="back-btn" id="authSkip" style="align-self:center">Continuer sans compte</button>
+  </div>
+</div>
+
+<div class="scrim" id="listsSheet" hidden>
+  <div class="sheet tall" role="dialog" aria-modal="true" aria-labelledby="listsTitle">
+    <div class="grabber" aria-hidden="true"></div>
+    <div class="sheet-head"><h3 id="listsTitle">Listes</h3><button class="icon-btn" id="listsClose" aria-label="Fermer" data-icon="x"></button></div>
+    <div class="lists-options" id="listBar" role="list"></div>
+    <button class="btn ghost block" id="addList" data-icon="plus"><span>Nouvelle liste</span></button>
   </div>
 </div>
 

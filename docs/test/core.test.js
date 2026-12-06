@@ -691,7 +691,7 @@ spec("H1", "nouveaux réglages : valeurs par défaut et validation", () => {
   expect([re.clockStyle, re.accent]).toEqual(["digital", "green"]);
 });
 spec("H2", "liste des couleurs d'accentuation", () => {
-  expect(C.ACCENTS).toEqual(["green", "blue", "violet", "pink", "orange", "red", "teal"]);
+  expect(C.ACCENTS).toEqual(["red", "vermillion", "orange", "amber", "yellow", "lime", "green", "teal", "cyan", "blue", "indigo", "purple", "violet", "magenta", "rose", "gray"]);
   expect(C.CLOCK_STYLES).toEqual(["ring", "pie", "digital"]);
 });
 spec("C11", "passage automatique : terminée à l'instant exact, la suivante démarre à ce moment", () => {
@@ -1210,4 +1210,266 @@ spec("A8", "supprimer la tâche en cours : la suivante prend sa place", () => {
   expect(C.isRunning(e, L(e))).toBe(false);
   const one = C.startTask(withTasks("Seule"), "main", null, T0);
   expect(list(C.deleteTask(one, tid(one, 0), T0)).active).toBe(null);
+});
+
+// ================================================================ v19 — journées, notes, journal des suppressions
+spec("A14", "notes, heure prévue, source et auteur conservés (normalisation, terminées, plus tard)", () => {
+  let s = withTasks("A", "B");
+  const raw = JSON.parse(JSON.stringify(s));
+  Object.assign(raw.lists[0].tasks[0], { notes: "Lien : https://x.fr  mdp : 1234", plannedStart: "9:05", source: { kind: "clickup", ref: "86bz" }, createdBy: "claude" });
+  Object.assign(raw.lists[0].tasks[1], { notes: 42, plannedStart: "25:00", source: { kind: "nimporte", ref: "x" }, createdBy: "pirate" });
+  Object.assign(raw.lists[0], { date: "2026-12-05", schedule: { mode: "end_at", time: "21:30" }, writtenBy: "claude", updatedAtMs: 123 });
+  s = C.normalizeState(raw);
+  const [a, b] = tasks(s);
+  expect([a.notes, a.plannedStart, a.source, a.createdBy]).toEqual(["Lien : https://x.fr  mdp : 1234", "09:05", { kind: "clickup", ref: "86bz" }, "claude"]);
+  expect([b.notes, b.plannedStart, b.source, b.createdBy]).toEqual([undefined, undefined, undefined, undefined]);
+  expect([list(s).date, list(s).schedule, list(s).writtenBy, list(s).updatedAtMs]).toEqual(["2026-12-05", { mode: "end_at", time: "21:30" }, "claude", 123]);
+  expect(C.normalizeState({ ...raw, lists: [{ ...raw.lists[0], date: "05/12/2026" }] }).lists[0].date).toBe(undefined);
+  const long = C.normalizeState({ ...raw, lists: [{ ...raw.lists[0], tasks: [{ title: "L", notes: "x".repeat(1500) }] }] });
+  expect(long.lists[0].tasks[0].notes.length).toBe(1000);
+  s = C.updateTask(s, a.id, { notes: "  nouvelle note  " });
+  expect(tasks(s)[0].notes).toBe("nouvelle note");
+  s = C.updateTask(s, a.id, { notes: "" });
+  expect(tasks(s)[0].notes).toBe(undefined);
+  s = C.updateTask(s, a.id, { notes: "ok" });
+  const d = C.completeTask(s, L(s), T0, a.id);
+  expect([d.done[0].notes, d.done[0].source, d.done[0].date, d.done[0].createdBy]).toEqual(["ok", { kind: "clickup", ref: "86bz" }, "2026-12-05", "claude"]);
+  const back = C.reopenDone(d, a.id, L(d));
+  expect(tasks(back).find((t) => t.id === a.id).source).toEqual({ kind: "clickup", ref: "86bz" });
+  expect(tasks(back).find((t) => t.id === a.id).date).toBe(undefined);
+});
+spec("G6", "journal des suppressions : supprimer, plus tard, supprimer une liste", () => {
+  let s = withTasks("A", "B", "C");
+  const raw = JSON.parse(JSON.stringify(s));
+  raw.lists[0].date = "2026-12-05";
+  raw.lists[0].tasks[0].source = { kind: "cinepride", ref: "TIGER" };
+  s = C.normalizeState(raw);
+  expect(s.trash).toEqual([]);
+  s = C.deleteTask(s, tid(s, 0), T0);
+  expect(s.trash.map((x) => [x.title, x.how, x.date, x.deletedAtMs, x.source && x.source.ref])).toEqual([["A", "delete", "2026-12-05", T0, "TIGER"]]);
+  s = C.moveToLater(s, tid(s, 0), T0 + sec(1));
+  expect(s.trash[0].how).toBe("later");
+  s = C.createList(s, "Autre");
+  s = C.deleteList(s, "main");
+  expect(s.trash.map((x) => x.title)).toEqual(["C", "B", "A"]);
+  expect(s.trash[0].how).toBe("list");
+  const re = C.normalizeState(JSON.parse(JSON.stringify(s)));
+  expect(re.trash.length).toBe(3);
+  // durée de conservation et taille bornées
+  const z = withTasks("Z");
+  const old = C.normalizeState({ ...JSON.parse(JSON.stringify(z)), trash: [{ id: "x", title: "Vieux", minutes: 5, deletedAtMs: T0 - 100 * 86400000 }] });
+  expect(old.trash.length).toBe(1);
+  expect(C.deleteTask(old, tid(old, 0), T0).trash.map((x) => x.title)).toEqual(["Z"]);
+});
+spec("G6", "heure de modification du contenu d'une liste (pas du minuteur)", () => {
+  let s = withTasks("A", "B");
+  let n = C.stampLists(s, C.startTask(s, L(s), null, T0), T0);
+  expect(list(n).updatedAtMs).toBe(undefined); // démarrer le minuteur ne compte pas
+  n = C.stampLists(n, C.updateTask(n, tid(n, 1), { title: "B2" }), T0 + 5);
+  expect(list(n).updatedAtMs).toBe(T0 + 5);
+  n = C.stampLists(n, C.completeTask(n, L(n), T0 + 9), T0 + 9);
+  expect(list(n).updatedAtMs).toBe(T0 + 9);
+  const other = C.createList(n, "X");
+  expect(C.stampLists(n, other, T0 + 20).lists[0].updatedAtMs).toBe(T0 + 9);
+});
+
+// ================================================================ v20 — style visuel
+spec("H4", "style visuel : moderne par défaut, rétro ou néobrutaliste, valeur inconnue ignorée", () => {
+  let s = C.createState();
+  expect(s.settings.style).toBe("modern");
+  s = C.updateSettings(s, { style: "brutal" });
+  expect(s.settings.style).toBe("brutal");
+  expect(C.updateSettings(s, { style: "baroque" }).settings.style).toBe("brutal");
+  expect(C.normalizeState({ settings: { style: "skeuo" } }).settings.style).toBe("skeuo");
+  expect(C.normalizeState({ settings: { style: "x" } }).settings.style).toBe("modern");
+});
+
+// ================================================================ v21 — synchro sans écrasement
+const titlesIn = (s, name) => (s.lists.find((l) => l.name === name) || { tasks: [] }).tasks.map((t) => t.title);
+const byName = (s, name) => s.lists.find((l) => l.name === name);
+function synced() { // version connue de tous : « Ma liste » [A, B] et « Cuisine » [Cuire]
+  let s = withTasks({ title: "A", minutes: 10 }, { title: "B", minutes: 10 });
+  s = C.createList(s, "Cuisine");
+  s = C.addTask(s, s.currentListId, { title: "Cuire", minutes: 20 });
+  s = C.setCurrentList(s, s.lists[0].id);
+  return C.commitStamp(C.createState(), s, T0, "pc");
+}
+const edit = (prev, next, t, who) => C.commitStamp(prev, next, t, who);
+
+spec("G9", "chaque modification est datée après la version dont elle part (horloge en retard)", () => {
+  const base = C.stamp(withTasks("A"), T0 + min(5), "pc"); // l'horloge du PC avance de 5 min
+  const next = C.commitStamp(base, C.deleteTask(base, tid(base, 0), T0), T0, "tel"); // le téléphone retarde
+  expect(next.updatedAtMs > base.updatedAtMs).toBe(true);
+  expect(C.nextStamp(1000, 5000)).toBe(5000);
+  expect(C.nextStamp(9000, 5000)).toBe(9001);
+  const renamed = C.commitStamp(base, C.updateTask(base, tid(base, 0), { title: "A2" }), T0, "tel");
+  expect(list(renamed).updatedAtMs).toBe(renamed.updatedAtMs);
+});
+
+spec("G7", "fusion : une liste modifiée d'un seul côté garde la modification, de chaque côté", () => {
+  const base = synced();
+  const cuisine = byName(base, "Cuisine").id;
+  const remote = edit(base, C.addTask(base, cuisine, { title: "Laver", minutes: 5 }), T0 + 100, "tel");
+  const local = edit(base, C.updateTask(base, tid(base, 1), { title: "B modifiée" }), T0 + 50, "pc");
+  const m = C.mergeStates(local, remote, base, T0 + 200, "pc");
+  expect(titlesIn(m.state, "Ma liste")).toEqual(["A", "B modifiée"]);
+  expect(titlesIn(m.state, "Cuisine")).toEqual(["Cuire", "Laver"]);
+  expect(m.conflicts).toEqual([]);
+  expect(m.state.updatedAtMs > remote.updatedAtMs).toBe(true);
+});
+
+spec("G7", "fusion : appareil réveillé périmé — la journée planifiée ailleurs n'est jamais perdue", () => {
+  const base = synced(); // hier
+  // ce matin, sur le téléphone : la liste est replanifiée
+  let tel = base;
+  for (const id of tasks(tel).map((t) => t.id)) tel = C.deleteTask(tel, id, T0 + min(60));
+  for (const t of ["Plan A", "Plan B", "Plan C"]) tel = C.addTask(tel, L(tel), { title: t, minutes: 30 });
+  tel = edit(base, tel, T0 + min(61), "tel");
+  // le PC se réveille avec l'état d'hier et modifie la même liste avant d'avoir reçu la nouvelle version
+  const pc = edit(base, C.addTask(C.startTask(base, L(base), null, T0 + min(90)), L(base), { title: "Ajout PC", minutes: 5 }), T0 + min(90), "pc");
+  const m = C.mergeStates(pc, tel, base, T0 + min(91), "pc");
+  expect(titlesIn(m.state, "Ma liste")).toEqual(["Plan A", "Plan B", "Plan C", "Ajout PC"]);
+  expect(list(m.state).active).toBe(null); // « A » démarrée sur le PC mais supprimée sur le téléphone : la suppression l'emporte
+  // même chose si le PC n'a rien ajouté : la version du téléphone est reprise telle quelle
+  const pc2 = edit(base, C.startTask(base, L(base), null, T0 + min(90)), T0 + min(90), "pc");
+  const m2 = C.mergeStates(pc2, tel, base, T0 + min(91), "pc");
+  expect(titlesIn(m2.state, "Ma liste")).toEqual(["Plan A", "Plan B", "Plan C"]);
+  expect(m2.state.updatedAtMs).toBe(tel.updatedAtMs);
+});
+
+spec("G7", "fusion : listes créées, supprimées d'un côté, modifiées de l'autre", () => {
+  const base = synced();
+  const cuisine = byName(base, "Cuisine").id;
+  // serveur : crée « Courses », supprime « Cuisine » ; ici : crée « Sport »
+  let remote = C.createList(base, "Courses");
+  remote = C.deleteList(remote, cuisine, T0 + 10);
+  remote = edit(base, remote, T0 + 10, "tel");
+  const local = edit(base, C.createList(base, "Sport"), T0 + 5, "pc");
+  let m = C.mergeStates(local, remote, base, T0 + 20, "pc");
+  expect(m.state.lists.map((l) => l.name).sort()).toEqual(["Courses", "Ma liste", "Sport"]);
+  // supprimée là-bas mais modifiée ici : gardée
+  const local2 = edit(base, C.addTask(base, cuisine, { title: "Éplucher" }), T0 + 5, "pc");
+  m = C.mergeStates(local2, remote, base, T0 + 20, "pc");
+  expect(titlesIn(m.state, "Cuisine")).toEqual(["Cuire", "Éplucher"]);
+  // supprimée ici, inchangée là-bas : reste supprimée ; modifiée là-bas : gardée
+  const local3 = edit(base, C.deleteList(base, cuisine, T0 + 5), T0 + 5, "pc");
+  const remote3 = edit(base, C.addTask(base, L(base), { title: "C" }), T0 + 10, "tel");
+  expect(C.mergeStates(local3, remote3, base, T0 + 20, "pc").state.lists.some((l) => l.id === cuisine)).toBe(false);
+  const remote4 = edit(base, C.addTask(base, cuisine, { title: "Servir" }), T0 + 10, "tel");
+  expect(titlesIn(C.mergeStates(local3, remote4, base, T0 + 20, "pc").state, "Cuisine")).toEqual(["Cuire", "Servir"]);
+});
+
+spec("G7", "fusion : terminées, suppressions et requêtes réunies ; routines et réglages d'un seul côté gardés", () => {
+  const base = synced();
+  let remote = C.completeTask(C.startTask(base, L(base), null, T0), L(base), T0 + 10);
+  remote = { ...remote, requests: [{ id: "r1", atMs: T0 + 10, result: "{}" }] };
+  remote = edit(base, remote, T0 + 10, "tel");
+  const cuisine = byName(base, "Cuisine").id;
+  let local = C.deleteTask(base, tasks(base, cuisine)[0].id, T0 + 5);
+  local = C.createRoutine(local, "Soir", [{ title: "Lire", minutes: 10 }]);
+  local = C.updateSettings(local, { theme: "dark" });
+  local = edit(base, local, T0 + 5, "pc");
+  const m = C.mergeStates(local, remote, base, T0 + 20, "pc").state;
+  expect(m.done.map((t) => t.title)).toEqual(["A"]);
+  expect(m.trash.map((t) => t.title)).toContain("Cuire");
+  expect(m.requests.map((r) => r.id)).toEqual(["r1"]);
+  expect(m.routines.map((r) => r.name)).toContain("Soir");
+  expect(m.settings.theme).toBe("dark");
+  expect(titlesIn(m, "Ma liste")).toEqual(["B"]);
+  expect(titlesIn(m, "Cuisine")).toEqual([]);
+});
+
+spec("G7", "fusion sans version connue : le serveur l'emporte, les tâches créées ici sont gardées", () => {
+  const remote = C.commitStamp(C.createState(), withTasks("Serveur"), T0 + 10, "tel");
+  const local = C.commitStamp(C.createState(), C.createList(withTasks("Ici"), "Perso"), T0, "pc");
+  const m = C.mergeStates(local, remote, null, T0 + 20, "pc").state;
+  expect(titlesIn(m, "Ma liste")).toEqual(["Serveur", "Ici"]);
+  expect(m.lists.map((l) => l.name)).toContain("Perso");
+});
+
+spec("G7", "fusion tâche par tâche : chaque champ modifié d'un seul côté est gardé ; même champ des deux côtés : le serveur", () => {
+  const base = synced();
+  const b = tid(base, 1);
+  const tel = edit(base, C.updateTask(base, b, { title: "B renommée" }), T0 + 10, "tel");
+  const pc = edit(base, C.updateTask(base, b, { minutes: 45, notes: "lien" }), T0 + 20, "pc");
+  let m = C.mergeStates(pc, tel, base, T0 + 30, "pc");
+  const t = tasks(m.state)[1];
+  expect([t.title, t.minutes, t.notes]).toEqual(["B renommée", 45, "lien"]);
+  expect(m.conflicts).toEqual([]);
+  const pc2 = edit(base, C.updateTask(base, b, { title: "B du PC" }), T0 + 20, "pc");
+  m = C.mergeStates(pc2, tel, base, T0 + 30, "pc");
+  expect(tasks(m.state)[1].title).toBe("B renommée");
+  expect(m.conflicts).toEqual(["Ma liste"]);
+});
+
+spec("G7", "fusion : une tâche supprimée d'un côté le reste, même modifiée de l'autre (y compris sans journal)", () => {
+  const base = synced();
+  const [a, b] = [tid(base, 0), tid(base, 1)];
+  // téléphone d'une ancienne version : supprime sans rien noter dans le journal
+  const tel = edit(base, { ...base, lists: base.lists.map((l, i) => (i === 0 ? { ...l, tasks: l.tasks.filter((t) => t.id !== b) } : l)) }, T0 + 10, "tel");
+  // PC périmé : a fait tourner « B » (temps passé) puis l'a mise en pause
+  let pc = C.startTask(base, L(base), b, T0 + 20);
+  pc = edit(base, C.pauseTask(pc, L(pc), T0 + min(5)), T0 + min(5), "pc");
+  const m = C.mergeStates(pc, tel, base, T0 + min(6), "pc");
+  expect(titlesIn(m.state, "Ma liste")).toEqual(["A"]);
+  expect(tasks(m.state)[0].id).toBe(a);
+  // et dans l'autre sens : supprimée ici, renommée sur le serveur → supprimée
+  const pc2 = edit(base, C.deleteTask(base, b, T0 + 5), T0 + 5, "pc");
+  const tel2 = edit(base, C.updateTask(base, b, { title: "B2" }), T0 + 10, "tel");
+  expect(titlesIn(C.mergeStates(pc2, tel2, base, T0 + 20, "pc").state, "Ma liste")).toEqual(["A"]);
+});
+
+spec("G7", "fusion : ordre du côté qui a réordonné, ajouts à leur place ; réglages champ par champ", () => {
+  const base = synced();
+  const [a, b] = [tid(base, 0), tid(base, 1)];
+  const pc = edit(base, C.moveTask(base, b, -1), T0 + 10, "pc"); // B avant A
+  let tel = C.addTask(base, L(base), { title: "C", minutes: 5 });
+  tel = C.updateSettings(tel, { sound: false });
+  tel = edit(base, tel, T0 + 20, "tel");
+  const pcS = edit(pc, C.updateSettings(pc, { theme: "dark" }), T0 + 30, "pc");
+  const m = C.mergeStates(pcS, tel, base, T0 + 40, "pc").state;
+  expect(titlesIn(m, "Ma liste")).toEqual(["B", "A", "C"]);
+  expect([m.settings.theme, m.settings.sound]).toEqual(["dark", false]);
+  expect(tasks(m).map((t) => t.id).slice(0, 2)).toEqual([b, a]);
+});
+
+// ================================================================ v21 — couleurs Retroma
+spec("H5", "16 couleurs Retroma et 9 harmonies ; l'ancien « rose » devient « magenta »", () => {
+  expect(C.ACCENTS).toHaveLength(16);
+  expect(C.HARMONIES).toHaveLength(9);
+  expect(C.normalizeState({ settings: { accent: "pink" } }).settings.accent).toBe("magenta");
+  expect(C.normalizeState({ settings: { accent: "teal", harmony: "triadic-flip" } }).settings.harmony).toBe("triadic-flip");
+  expect(C.normalizeState({ settings: { harmony: "x" } }).settings.harmony).toBe("single");
+  let s = C.updateSettings(C.createState(), { accent: "vermillion", harmony: "split" });
+  expect([s.settings.accent, s.settings.harmony]).toEqual(["vermillion", "split"]);
+  expect(C.updateSettings(s, { harmony: "nope" }).settings.harmony).toBe("split");
+});
+spec("H5", "harmonies : teintes des couleurs d'appoint (analogue ±30°, divisée 150/210°, triade 120/240°, inversées)", () => {
+  const hue = (hex) => C.hexToOklch(hex).H;
+  const d = (a, b) => Math.round((((a - b) % 360) + 360) % 360);
+  const near = (x, want) => Math.min(Math.abs(x - want), 360 - Math.abs(x - want)) <= 8;
+  for (const [h, w2, w3] of [["analogous", 330, 30], ["analogous-flip", 30, 330], ["split", 150, 210], ["split-flip", 210, 150], ["triadic", 120, 240], ["triadic-flip", 240, 120]]) {
+    const p = C.palette("blue", h);
+    expect([h, near(d(hue(p.accent2), hue(p.accent)), w2), near(d(hue(p.accent3), hue(p.accent)), w3)]).toEqual([h, true, true]);
+  }
+  const one = C.palette("blue", "single");
+  expect([one.accent2, one.accent3]).toEqual([one.accent, one.accent]);
+  const mono = C.palette("blue", "mono");
+  expect(near(d(hue(mono.accent2), hue(mono.accent)), 0)).toBe(true);
+  expect(mono.accent2 !== mono.accent).toBe(true);
+  expect([C.palette("blue", "mono-flip").accent2, C.palette("blue", "mono-flip").accent3]).toEqual([mono.accent3, mono.accent2]);
+});
+spec("H5", "contraste AA garanti pour chaque couleur, harmonie et mode", () => {
+  const bad = [];
+  for (const a of C.ACCENTS) for (const h of C.HARMONIES) for (const dark of [false, true]) {
+    const p = C.palette(a, h, dark);
+    for (const k of ["accent", "accent2", "accent3"]) {
+      const fg = p[k];
+      const checks = dark ? [[fg, p.paper], [fg, p.face3], [fg, p.soft], [p.ink, p.accent]] : [[fg, "#ffffff"], [fg, p.paper], [fg, p.soft], [fg, p.face2], [p.ink, p.accent]];
+      for (const [x, y] of checks) if (C.contrastRatio(x, y) < 4.5) bad.push(`${a}/${h}/${dark ? "sombre" : "clair"}/${k} ${x} sur ${y}`);
+    }
+    for (const k of ["pop", "pop2", "pop3"]) if (C.contrastRatio(p[k], "#111111") < 7) bad.push(`${a}/${h}/${k} ${p[k]}`);
+    if (C.contrastRatio(p.inkT, p.paper) < 7 || C.contrastRatio(p.mutedT, p.face) < 4.5) bad.push(`${a}/${dark} encre`);
+  }
+  expect(bad.slice(0, 5)).toEqual([]);
 });

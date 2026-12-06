@@ -8,7 +8,7 @@ const { chromium, devices } = createRequire(import.meta.url)("playwright");
 import { SPECS } from "../specs.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json" };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".woff2": "font/woff2" };
 const server = http.createServer((req, res) => {
   const p = path.join(ROOT, decodeURIComponent(new URL(req.url, "http://x").pathname).replace(/^\/$/, "/index.html"));
   if (!p.startsWith(ROOT) || !fs.existsSync(p)) { res.writeHead(404); return res.end(); }
@@ -29,15 +29,17 @@ const MOCK_DB = ({ initial }) => {
   if (initial) docs.set("app/state", initial);
   const listeners = new Map();
   const snap = (p) => ({ id: p.split("/").pop(), exists: docs.has(p), data: () => (docs.has(p) ? JSON.parse(JSON.stringify(docs.get(p))) : undefined), metadata: { fromCache: false, hasPendingWrites: false } });
-  const emit = (p) => (listeners.get(p) || []).forEach((cb) => setTimeout(() => cb(snap(p)), 0));
+  const emit = (p) => { if (!window.__dbMute) (listeners.get(p) || []).forEach((cb) => setTimeout(() => cb(snap(p)), 0)); };
   window.__dbWrites = [];
+  window.__dbReads = 0;
   window.__dbPush = (data) => { docs.set("app/state", data); emit("app/state"); };
+  window.__dbSilent = (data) => docs.set("app/state", data); // écrit ailleurs pendant que cet appareil n'écoute plus
   window.__dbDoc = () => docs.get("app/state");
   const db = {
     doc(p) {
       return {
         id: p.split("/").pop(), path: p,
-        get: async () => snap(p),
+        get: async () => { window.__dbReads++; return snap(p); },
         set: async (d) => { window.__dbWrites.push(JSON.parse(JSON.stringify(d))); docs.set(p, JSON.parse(JSON.stringify(d))); emit(p); },
         update: async () => {}, delete: async () => { docs.delete(p); emit(p); },
         onSnapshot(next) { const l = listeners.get(p) || []; l.push(next); listeners.set(p, l); setTimeout(() => next(snap(p)), 20); return () => {}; },
@@ -85,8 +87,15 @@ async function menuFor(page, title) {
   await page.waitForSelector("#taskSheet:not([hidden])");
 }
 const chip = (page, name) => page.locator("#listBar .list-chip", { hasText: name });
+// Ouvrir une liste par le sélecteur (bouton en haut → liste de toutes les listes).
+async function openList(page, name) {
+  await page.click("#listPicker");
+  await page.waitForSelector("#listsSheet:not([hidden])");
+  await chip(page, name).click();
+}
 const chipNames = (page) => page.locator("#listBar .list-chip .chip-name").allTextContents();
 async function newList(page, name) {
+  await page.click("#listPicker");
   await page.click("#addList");
   await page.fill("#listName", name);
   await page.click("#listSave");
@@ -124,15 +133,22 @@ spec("L2", "les pastilles changent de liste et montrent le minuteur", async () =
   await add(p, "Emails 10m");
   await newList(p, "Cuisine");
   await add(p, "Cuire 5m");
-  await chip(p, "Ma liste").click();
+  await openList(p, "Ma liste");
   eq(await titlesOf(p), ["Emails"]);
   await p.click("#nowToggle");
-  await chip(p, "Cuisine").click();
+  await openList(p, "Cuisine");
   eq(await titlesOf(p), ["Cuire"]);
   await p.clock.runFor(30000);
   const c = chip(p, "Ma liste");
-  assert(await c.evaluate((e) => e.classList.contains("running")), "pastille « en cours » attendue");
+  assert(await c.evaluate((e) => e.classList.contains("running")), "liste « en cours » signalée");
   eq((await c.locator(".chip-time").textContent()).trim(), "09:30");
+  eq((await text(p, "#othersBadgeVis")), "+1 ⏱", "autre liste qui tourne signalée sur le sélecteur");
+  await p.click("#listPicker");
+  assert((await chip(p, "Ma liste").textContent()).includes("Emails"), "tâche en cours affichée dans le choix");
+  await chip(p, "Ma liste").click();
+  assert(await p.locator("#listsSheet").isHidden(), "fermé après le choix");
+  eq(await text(p, "#curListName"), "Ma liste");
+  eq((await text(p, "#curListTime")), "09:30");
   return p;
 });
 spec("L3", "deux listes tournent en même temps", async () => {
@@ -160,12 +176,12 @@ spec("L4", "pas de widget des autres listes : les pastilles montrent leurs minut
 spec("L5", "déplacer une tâche vers une autre liste", async () => {
   const p = await open();
   await newList(p, "Cuisine");
-  await chip(p, "Ma liste").click();
+  await openList(p, "Ma liste");
   await add(p, "Éplucher 5m"); await add(p, "Emails");
   await menuFor(p, "Éplucher");
   await p.locator("#taskSheet [data-ts=move]", { hasText: "Cuisine" }).click();
   eq(await titlesOf(p), ["Emails"]);
-  await chip(p, "Cuisine").click();
+  await openList(p, "Cuisine");
   eq(await titlesOf(p), ["Éplucher"]);
   return p;
 });
@@ -628,17 +644,21 @@ spec("G2", "base vide : l'état local y est écrit", async () => {
   eq(doc.lists[0].tasks.map((t) => t.title), ["Locale"]);
   return p;
 });
-spec("G3", "distant plus récent appliqué, plus ancien ignoré", async () => {
+spec("G3", "le serveur fait foi : nouvelle version adoptée (même datée avant), écho ignoré", async () => {
   const p = await open({ db: { initial: null } });
   await add(p, "Locale");
   await p.clock.runFor(2000);
+  const writes = await p.evaluate(() => window.__dbWrites.length);
+  await p.clock.runFor(2000);
+  eq(await p.evaluate(() => window.__dbWrites.length), writes, "l'écho de sa propre écriture ne relance rien");
   const mk = (title, ts) => ({ version: 3, lists: [{ id: "main", name: "Ma liste", tasks: [{ id: "x" + ts, title, minutes: 5 }] }], updatedAtMs: ts, writer: "autre" });
-  await p.evaluate((d) => window.__dbPush(d), mk("Ancien", 1));
-  await p.clock.runFor(100);
-  eq(await titlesOf(p), ["Locale"]);
-  await p.evaluate((d) => window.__dbPush({ ...d, updatedAtMs: Date.now() + 5000 }), mk("Distant", 2));
+  await p.evaluate((d) => window.__dbPush(d), mk("Distant", 1)); // appareil à l'horloge en retard
   await p.clock.runFor(100);
   eq(await titlesOf(p), ["Distant"]);
+  await p.evaluate((d) => window.__dbPush({ ...d, updatedAtMs: Date.now() + 5000 }), mk("Encore", 2));
+  await p.clock.runFor(100);
+  eq(await titlesOf(p), ["Encore"]);
+  eq(await p.evaluate(() => window.__dbWrites.length), writes, "rien de réécrit");
   return p;
 });
 spec("G4", "données v2 de la base affichées dans « Ma liste »", async () => {
@@ -807,18 +827,21 @@ spec("U4", "heure estimée sur chaque tâche", async () => {
   eq((await card(p, 0).locator(".task-eta").textContent()).trim(), "09:13 → 09:43");
   return p;
 });
-spec("L6", "flèches pour parcourir beaucoup de listes", async () => {
-  const p = await open();
+spec("L6", "flèches ‹ › : liste précédente / suivante", async () => {
+  const p = await openPhone();
   assert(await p.locator("#listNext").isHidden(), "pas de flèche avec une seule liste");
   for (let i = 1; i <= 6; i++) await newList(p, `Liste longue numéro ${i}`);
-  await chip(p, "Ma liste").click();
-  assert(await p.locator("#listNext").isVisible(), "flèche › visible");
-  assert(await p.locator("#listPrev").isHidden(), "flèche ‹ masquée au début");
+  eq(await text(p, "#curListName"), "Liste longue numéro 6");
+  assert(await p.locator("#listNext").isDisabled(), "› grisée en fin");
+  await p.click("#listPrev");
+  eq(await text(p, "#curListName"), "Liste longue numéro 5");
   await p.click("#listNext");
-  await p.waitForFunction(() => document.getElementById("listBar").scrollLeft > 0);
-  assert(await p.locator("#listPrev").isVisible(), "flèche ‹ visible après défilement");
-  for (let i = 0; i < 10; i++) if (await p.locator("#listNext").isVisible()) await p.click("#listNext");
-  assert(await p.locator("#listNext").isHidden(), "flèche › masquée à la fin");
+  eq(await text(p, "#curListName"), "Liste longue numéro 6");
+  for (let i = 0; i < 6; i++) await p.click("#listPrev");
+  eq(await text(p, "#curListName"), "Ma liste");
+  assert(await p.locator("#listPrev").isDisabled(), "‹ grisée au début");
+  const r = await p.evaluate(() => { const b = document.getElementById("listBarWrap").getBoundingClientRect(); return { w: b.width, sw: document.documentElement.scrollWidth, vw: innerWidth }; });
+  assert(r.sw <= r.vw, "rien ne déborde");
   return p;
 });
 spec("E4", "afficher les terminées en bas de la liste et les remettre", async () => {
@@ -990,7 +1013,7 @@ spec("U5", "mobile : cibles ≥ 40 px, champs ≥ 16 px, pas de défilement hori
   await newList(p, "Cuisine");
   for (const t of ["Éplucher 10m", "Cuire le riz 18m", "Dresser 5m"]) await add(p, t);
   await p.click("#nowToggle");
-  await chip(p, "Ma liste").click();
+  await openList(p, "Ma liste");
   await add(p, "Emails 15m"); await add(p, "Rapport 30m");
   await p.locator("#quickAdd").blur();
   const small = await smallTargets(p, "#app");
@@ -1054,7 +1077,7 @@ spec("H2", "toute l'interface suit la couleur choisie (plus rien de vert)", asyn
       };
       const bad = [];
       document.querySelectorAll("#app *").forEach((el) => {
-        if (!el.getBoundingClientRect().width || el.closest("#setAccent")) return; // les pastilles montrent chaque couleur
+        if (!el.getBoundingClientRect().width || el.closest("#setAccent, #setHarmony")) return; // les pastilles montrent chaque couleur, les harmonies leurs couleurs d'appoint
         const cs = getComputedStyle(el);
         for (const prop of ["color", "backgroundColor", "borderTopColor", "fill", "stroke"]) {
           if (prop === "borderTopColor" && parseFloat(cs.borderTopWidth) === 0) continue;
@@ -1233,7 +1256,8 @@ const FIREBASE_MOCK = ({ users, docs }) => {
   const listeners = new Map();
   let current = null, authCbs = [];
   const snap = (path) => ({ exists: () => store.has(path), data: () => (store.has(path) ? JSON.parse(JSON.stringify(store.get(path))) : undefined) });
-  const emit = (path) => (listeners.get(path) || []).forEach((cb) => setTimeout(() => cb(snap(path)), 0));
+  const emit = (path) => { if (!window.__fbMuteAll) (listeners.get(path) || []).forEach((cb) => setTimeout(() => cb(snap(path)), 0)); };
+  window.__fbSet = (path, data) => store.set(path, JSON.parse(JSON.stringify(data)));
   const setUser = (u) => { current = u; authCbs.forEach((cb) => setTimeout(() => cb(u), 0)); };
   window.__fbWrites = [];
   window.__fbDoc = (path) => store.get(path);
@@ -1258,6 +1282,13 @@ const FIREBASE_MOCK = ({ users, docs }) => {
     doc: (db, ...segs) => ({ path: segs.join("/") }),
     onSnapshot: (ref, next) => { const l = listeners.get(ref.path) || []; l.push(next); listeners.set(ref.path, l); setTimeout(() => next(snap(ref.path)), 10); return () => {}; },
     setDoc: async (ref, data) => { window.__fbWrites.push(ref.path); store.set(ref.path, JSON.parse(JSON.stringify(data))); emit(ref.path); },
+    getDocFromServer: async (ref) => snap(ref.path),
+    runTransaction: async (db, fn) => {
+      let pending = null;
+      const out = await fn({ get: async (ref) => snap(ref.path), set: (ref, data) => { pending = { ref, data }; } });
+      if (pending) { window.__fbWrites.push(pending.ref.path); store.set(pending.ref.path, JSON.parse(JSON.stringify(pending.data))); emit(pending.ref.path); }
+      return out;
+    },
   };
 };
 async function openFirebase(opts) {
@@ -1328,8 +1359,11 @@ spec("S3", "installable : manifeste, icônes et service worker", async () => {
   return p;
 });
 const CAPACITOR_MOCK = () => {
-  let pending = [];
+  let pending = [], delivered = [];
   window.__lnCalls = [];
+  window.__lnDeliver = (ahead = 0) => { const due = pending.filter((n) => new Date(n.schedule.at).getTime() <= Date.now() + ahead); pending = pending.filter((n) => !due.includes(n)); delivered = delivered.concat(due); };
+  window.__lnDelivered = () => delivered.slice();
+  window.__lnFake = (n) => { delivered.push(n); };
   window.Capacitor = {
     isNativePlatform: () => true,
     Plugins: { LocalNotifications: {
@@ -1337,7 +1371,10 @@ const CAPACITOR_MOCK = () => {
       createChannel: async () => { window.__lnCalls.push("channel"); },
       getPending: async () => ({ notifications: pending.map((n) => ({ id: n.id })) }),
       cancel: async ({ notifications }) => { const ids = notifications.map((n) => n.id); pending = pending.filter((n) => !ids.includes(n.id)); },
-      schedule: async ({ notifications }) => { pending = pending.concat(notifications); },
+      schedule: async ({ notifications }) => { pending = pending.concat(notifications); window.__lnLastScheduled = notifications; },
+      getDeliveredNotifications: async () => ({ notifications: delivered.map((n) => ({ id: n.id, extra: n.extra })) }),
+      removeDeliveredNotifications: async ({ notifications }) => { const ids = notifications.map((n) => n.id); delivered = delivered.filter((n) => !ids.includes(n.id)); },
+      removeAllDeliveredNotifications: async () => { delivered = []; },
     } },
   };
   window.__lnPending = () => pending.map((n) => ({ title: n.title, body: n.body, at: new Date(n.schedule.at).getTime() }));
@@ -1880,6 +1917,68 @@ spec("G3", "un appareil rouvert avec un état périmé adopte l'état distant au
   eq(await p.evaluate(() => window.__sablierChimes), 0, "pas de signal pour une tâche déjà terminée ailleurs");
   return p;
 });
+// ================================================================ v21 — synchro sans écrasement
+const tk = (id, title, minutes) => ({ id, emoji: "🧠", title, minutes, spentSec: 0 });
+const gone = (t, at) => ({ ...t, deletedAtMs: at, how: "delete", listId: "main", listName: "Ma liste" });
+spec("G7", "un appareil périmé qui modifie une liste ne l'écrase pas : fusion avec la version du serveur", async () => {
+  const t0 = T0.getTime();
+  const yesterday = { version: 3, lists: [{ id: "main", name: "Ma liste", tasks: [tk("a", "Hier A", 10), tk("b", "Hier B", 10)], active: null, alertedTaskId: null }],
+    currentListId: "main", later: [], done: [], trash: [], routines: [], settings: {}, updatedAtMs: t0 - 86400000, writer: "pc" };
+  const p = await open({ db: { initial: yesterday } });
+  await p.clock.runFor(1000);
+  eq(await titlesOf(p), ["Hier A", "Hier B"]);
+  // l'ordinateur n'écoute plus (veille) ; ce matin, le téléphone a replanifié la journée
+  const today = { ...yesterday, lists: [{ ...yesterday.lists[0], tasks: [tk("p1", "Plan A", 30), tk("p2", "Plan B", 30)] }],
+    trash: [gone(tk("a", "Hier A", 10), t0 - 3600000), gone(tk("b", "Hier B", 10), t0 - 3600000)], updatedAtMs: t0 - 3600000, writer: "tel" };
+  await p.evaluate((d) => { window.__dbMute = true; window.__dbSilent(d); }, today);
+  await add(p, "Ajout PC"); // modifié sur l'ordinateur avant d'avoir reçu la nouvelle version
+  await p.clock.runFor(2000);
+  eq(await p.evaluate(() => window.__dbDoc().lists[0].tasks.map((t) => t.title)), ["Plan A", "Plan B", "Ajout PC"], "journée du téléphone gardée, ajout du PC en plus");
+  eq(await titlesOf(p), ["Plan A", "Plan B", "Ajout PC"]);
+  // le même cas avec Firestore (transaction)
+  const f = await openFirebase({ users: { "flo@ex.fr": { pw: "secret1", uid: "u1" } }, docs: { "users/u1": yesterday } });
+  await f.fill("#authEmail", "flo@ex.fr"); await f.fill("#authPassword", "secret1"); await f.click("#authLogin");
+  await f.waitForFunction(() => document.getElementById("nowTitle").textContent.includes("Hier A"));
+  await f.evaluate((d) => { window.__fbMuteAll = true; window.__fbSet("users/u1", d); }, today);
+  await f.fill("#quickAdd", "Ajout PC"); await f.press("#quickAdd", "Enter");
+  await f.waitForFunction(() => (window.__fbDoc("users/u1").lists[0].tasks || []).length === 3);
+  eq(await f.evaluate(() => window.__fbDoc("users/u1").lists[0].tasks.map((t) => t.title)), ["Plan A", "Plan B", "Ajout PC"]);
+  await f.context().close();
+  return p;
+});
+spec("G8", "réveil après une veille : l'appareil relit le serveur avant de signaler ou d'écrire", async () => {
+  const t0 = T0.getTime();
+  const yesterday = { version: 3, lists: [{ id: "main", name: "Ma liste", tasks: [tk("a", "Hier A", 5), tk("b", "Hier B", 10)], active: { taskId: "a", startedAtMs: t0 }, alertedTaskId: null }],
+    currentListId: "main", later: [], done: [], trash: [], routines: [], settings: {}, updatedAtMs: t0, writer: "pc" };
+  const p = await open({ db: { initial: yesterday } });
+  await p.clock.runFor(1000);
+  // l'ordinateur s'endort ; le téléphone termine « Hier A », supprime « Hier B » et replanifie
+  const phone = { ...yesterday, lists: [{ ...yesterday.lists[0], tasks: [tk("p1", "Plan A", 30)], active: null }],
+    done: [{ ...tk("a", "Hier A", 5), completedAtMs: t0 + 60000, listId: "main", listName: "Ma liste" }],
+    trash: [gone(tk("b", "Hier B", 10), t0 + 90000)], updatedAtMs: t0 + 120000, writer: "tel" };
+  await p.evaluate((d) => { window.__dbMute = true; window.__dbSilent(d); }, phone);
+  const reads = await p.evaluate(() => window.__dbReads);
+  await p.clock.fastForward("30:00"); // 30 min de veille : « Hier A » aurait fini pendant ce temps
+  await p.clock.runFor(1000);
+  assert(await p.evaluate(() => window.__dbReads) > reads, "le serveur est relu au réveil");
+  eq(await titlesOf(p), ["Plan A"], "la version du téléphone est adoptée");
+  eq(await p.evaluate(() => window.__sablierChimes), 0, "pas de signal pour une tâche finie ailleurs");
+  eq(await p.evaluate(() => window.__dbDoc().lists[0].tasks.map((t) => t.title)), ["Plan A"], "la base n'est pas écrasée");
+  return p;
+});
+spec("G9", "horloge en retard : une suppression faite ici n'est pas prise pour plus ancienne", async () => {
+  const ahead = T0.getTime() + 10 * 60000; // l'autre appareil avance de 10 min
+  const remote = { version: 3, lists: [{ id: "main", name: "Ma liste", tasks: [tk("a", "A", 10), tk("b", "B", 10)], active: null, alertedTaskId: null }],
+    currentListId: "main", later: [], done: [], trash: [], routines: [], settings: {}, updatedAtMs: ahead, writer: "pc" };
+  const p = await open({ db: { initial: remote } });
+  await p.clock.runFor(1000);
+  await card(p, 0).locator("[data-action=delete]").click();
+  await p.clock.runFor(2000);
+  const doc = await p.evaluate(() => window.__dbDoc());
+  eq(doc.lists[0].tasks.map((t) => t.title), ["A"]);
+  assert(doc.updatedAtMs > ahead, "datée après la version dont elle part : " + (doc.updatedAtMs - ahead));
+  return p;
+});
 spec("N2", "Android : alarmes seulement pour les tâches démarrées sur ce téléphone", async () => {
   const context = await browser.newContext({ viewport: { width: 420, height: 860 } });
   context.setDefaultTimeout(5000);
@@ -2073,6 +2172,221 @@ spec("C7", "appli Android : écran maintenu allumé en vue maximisée (natif)", 
   await p.keyboard.press("Escape");
   await p.clock.runFor(300);
   assert((await p.evaluate(() => window.__timerCalls.filter((c) => c.m === "awake").map((c) => c.on))).at(-1) === false, "relâché");
+  return p;
+});
+
+// ================================================================ v19 — notes, heure prévue, journées
+function seeded(tasksExtra) {
+  const t0 = T0.getTime();
+  return JSON.stringify({ version: 3, currentListId: "j", later: [], done: [], routines: [], settings: {}, updatedAtMs: t0 - 1000,
+    lists: [{ id: "j", name: "Ven. 5 déc.", date: "2026-12-05", writtenBy: "claude", tasks: tasksExtra, active: null }] });
+}
+spec("A14", "notes : visibles (carte, « Maintenant », vue maximisée), liens cliquables, modifiables", async () => {
+  const p = await open({ storage: seeded([
+    { id: "a", emoji: "🎬", title: "Film TIGER", minutes: 106, notes: "Lien : https://festival.example/tiger\nMot de passe : chat42", source: { kind: "cinepride", ref: "TIGER" }, createdBy: "claude" },
+    { id: "b", emoji: "📧", title: "Mails pro", minutes: 60, notes: "Trier par date <b>pas de html</b>" },
+  ]) });
+  const heroNotes = p.locator("#nowNotes");
+  assert(await heroNotes.isVisible(), "notes sur la carte « Maintenant »");
+  assert((await heroNotes.textContent()).includes("Mot de passe : chat42"), "texte des notes");
+  const link = heroNotes.locator("a");
+  eq(await link.getAttribute("href"), "https://festival.example/tiger");
+  eq(await link.getAttribute("target"), "_blank");
+  assert((await link.getAttribute("rel")).includes("noopener"), "rel noopener");
+  const cardNotes = card(p, 0).locator(".task-notes");
+  assert((await cardNotes.textContent()).includes("<b>pas de html</b>"), "pas d'injection HTML");
+  eq(await cardNotes.locator("b").count(), 0);
+  await p.click("#nowFocus");
+  assert((await text(p, "#focusNotes")).includes("chat42"), "notes en vue maximisée");
+  await p.keyboard.press("Escape");
+  await menuFor(p, "Mails pro");
+  eq(await p.inputValue("#tsNotes"), "Trier par date <b>pas de html</b>");
+  await p.fill("#tsNotes", "Commencer par les plus anciens");
+  await p.click("#tsSave");
+  eq((await card(p, 0).locator(".task-notes").textContent()).trim(), "Commencer par les plus anciens");
+  await menuFor(p, "Mails pro");
+  await p.fill("#tsNotes", "");
+  await p.click("#tsSave");
+  eq(await card(p, 0).locator(".task-notes").count(), 0);
+  return p;
+});
+spec("A15", "heure prévue : « ⏰ HH:MM » sur la carte et la carte « Maintenant », modifiable", async () => {
+  const p = await open({ storage: seeded([
+    { id: "a", emoji: "🎹", title: "Cours de piano", minutes: 60, plannedStart: "10:00" },
+    { id: "b", emoji: "💆", title: "Massage", minutes: 60, plannedStart: "12:05" },
+  ]) });
+  assert((await text(p, "#nowMeta")).includes("⏰ 10:00"), "carte « Maintenant »");
+  assert((await card(p, 0).textContent()).includes("⏰ 12:05"), "carte de la file");
+  await menuFor(p, "Massage");
+  eq(await p.inputValue("#tsPlannedStart"), "12:05");
+  await p.fill("#tsPlannedStart", "12:30");
+  await p.click("#tsSave");
+  assert((await card(p, 0).textContent()).includes("⏰ 12:30"), "modifiée");
+  return p;
+});
+spec("G6", "modifier une liste dans l'appli note l'heure de modification ; démarrer le minuteur non", async () => {
+  const p = await open({ storage: seeded([{ id: "a", title: "A", minutes: 10 }, { id: "b", title: "B", minutes: 10 }]) });
+  const upd = () => p.evaluate(() => JSON.parse(localStorage.getItem("sablier.v2")).lists[0].updatedAtMs ?? null);
+  eq(await upd(), null);
+  await p.click("#nowToggle");
+  eq(await upd(), null, "minuteur : pas une modification");
+  await card(p, 0).locator(".task-title").fill("B modifiée");
+  await card(p, 0).locator(".task-title").press("Enter");
+  assert((await upd()) > 0, "titre modifié : heure notée");
+  await card(p, 0).locator("[data-action=delete]").click();
+  const st = await p.evaluate(() => JSON.parse(localStorage.getItem("sablier.v2")));
+  eq(st.trash.map((x) => [x.title, x.how, x.date]), [["B modifiée", "delete", "2026-12-05"]], "suppression notée dans le journal");
+  return p;
+});
+
+// ================================================================ v20
+spec("T3", "au doigt : toucher un jalon ouvre sa fiche (qui reste ouverte), Retirer le supprime", async () => {
+  const p = await openPhone();
+  for (const t of ["A 30m", "B 30m", "C 20m"]) await add(p, t);
+  await p.locator("#quickAdd").blur();
+  await p.click("#addDeadline"); await p.fill("#dlTime", "09:40"); await p.click("#dlSave");
+  await ms(p).scrollIntoViewIfNeeded();
+  await ms(p).locator(".ms-main").tap();
+  await p.clock.runFor(500);
+  assert(await p.locator("#deadlineSheet").isVisible(), "la fiche reste ouverte après le toucher");
+  await p.fill("#dlTime", "09:50");
+  await p.click("#dlSave");
+  assert((await ms(p).textContent()).includes("09:50"), "heure changée");
+  await ms(p).locator(".ms-main").tap();
+  await p.clock.runFor(500);
+  await p.locator("#dlRemove").tap();
+  await p.clock.runFor(300);
+  eq(await ms(p).count(), 0, "jalon retiré");
+  // un toucher qui bouge un peu (sans changer de place) ouvre aussi la fiche
+  await p.click("#addDeadline"); await p.click("#dlSave");
+  const b = await ms(p).locator(".ms-main").boundingBox();
+  await p.mouse.move(b.x + 30, b.y + b.height / 2); await p.mouse.down();
+  await p.mouse.move(b.x + 30, b.y + b.height / 2 + 9, { steps: 3 }); await p.mouse.up();
+  await p.clock.runFor(500);
+  assert(await p.locator("#deadlineSheet").isVisible(), "petit glissement = toucher");
+  assert(await p.evaluate(() => !(document.activeElement && document.activeElement.id === "dlTime")), "pas de focus sur l'heure au doigt (le sélecteur ne s'ouvre pas tout seul)");
+  await p.locator("#dlRemove").tap();
+  await p.clock.runFor(300);
+  // même chose pour l'emoji d'une carte
+  await card(p, 0).locator(".drag-handle").tap();
+  await p.clock.runFor(500);
+  assert(await p.locator("#taskSheet").isVisible(), "le sélecteur d'emoji reste ouvert");
+  return p;
+});
+spec("T3", "retirer une fin voulue d'un geste : × sur le jalon, × dans la fiche (annulables)", async () => {
+  const p = await openPhone();
+  await add(p, "A 10m"); await add(p, "B 10m"); await add(p, "C 10m");
+  await p.click("#addDeadline"); await p.click("#dlSave");
+  eq(await p.locator("#taskList .milestone").count(), 1);
+  await p.locator("#taskList .milestone [data-ms=remove]").tap();
+  eq(await p.locator("#taskList .milestone").count(), 0, "retiré d'un toucher");
+  await p.click("#toastUndo");
+  eq(await p.locator("#taskList .milestone").count(), 1, "annulable");
+  // dans la fiche de la tâche qui porte le jalon : × retire tout de suite, même si on ferme sans enregistrer
+  await card(p, 1).locator("[data-action=menu]").tap();
+  await p.waitForSelector("#taskSheet:not([hidden])");
+  assert((await p.inputValue("#tsFinishBy")) !== "", "heure affichée dans la fiche");
+  await p.locator("#tsFinishClear").tap();
+  eq(await p.inputValue("#tsFinishBy"), "");
+  assert(await p.evaluate(() => document.activeElement && document.activeElement.id !== "tsFinishBy"), "le sélecteur d'heure ne s'ouvre pas");
+  eq(await p.locator("#taskList .milestone").count(), 0, "retiré tout de suite");
+  await p.click("#tsClose");
+  eq(await p.locator("#taskList .milestone").count(), 0, "toujours retiré après fermeture");
+  return p;
+});
+spec("N4", "Android : notifications affichées retirées quand elles ne servent plus", async () => {
+  const context = await browser.newContext({ viewport: { width: 420, height: 860 } });
+  context.setDefaultTimeout(5000);
+  const p = await context.newPage();
+  p.errors = [];
+  p.on("pageerror", (e) => p.errors.push(e.message));
+  await p.clock.install({ time: T0 });
+  await p.addInitScript(CAPACITOR_MOCK);
+  await p.clock.pauseAt(new Date(T0.getTime() + 1000));
+  await p.goto(URL_, { waitUntil: "domcontentloaded" });
+  await p.waitForSelector("#app[data-ready='1']");
+  await add(p, "Emails 1m"); await add(p, "Rapport 10m");
+  await p.click("#nowToggle");
+  await p.clock.runFor(59000);
+  await p.evaluate(() => window.__lnDeliver(5000)); // Android l'affiche à l'heure de fin
+  await p.clock.runFor(3000);
+  eq(await p.evaluate(() => window.__lnDelivered().length), 1, "notification de fin affichée");
+  // tant que la tâche est en dépassement et que l'appli est en arrière-plan, elle reste
+  await p.clock.runFor(2000);
+  eq(await p.evaluate(() => window.__lnDelivered().length), 1);
+  // tâche terminée → notification retirée
+  await p.click("#nowDone");
+  await p.clock.runFor(500);
+  eq(await p.evaluate(() => window.__lnDelivered().length), 0, "retirée quand la tâche est terminée");
+  // retour dans l'appli → tout ce qui est affiché est retiré
+  await p.evaluate(() => window.__lnFake({ id: 99, extra: { taskId: "x" } }));
+  await p.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => false }); document.dispatchEvent(new Event("visibilitychange")); });
+  await p.clock.runFor(500);
+  eq(await p.evaluate(() => window.__lnDelivered().length), 0, "retirées au retour dans l'appli");
+  const sched = await p.evaluate(() => window.__lnLastScheduled || []);
+  assert(sched.every((n) => n.autoCancel === true && n.extra && n.extra.taskId), "toucher retire, et la tâche est connue");
+  return p;
+});
+spec("H4", "style visuel : rétro skeuomorphique et néobrutaliste (mémorisés, accessibles)", async () => {
+  const p = await openPhone();
+  await add(p, "A 10m"); await add(p, "B 10m");
+  await p.click("[data-tab=settings]");
+  eq(await p.inputValue("#setStyle"), "modern");
+  await p.selectOption("#setStyle", "brutal");
+  eq(await p.evaluate(() => document.documentElement.dataset.style), "brutal");
+  await p.click("[data-tab=list]");
+  const brutal = await p.locator("#nowCard").evaluate((e) => { const c = getComputedStyle(e); return { bw: parseFloat(c.borderTopWidth), sh: c.boxShadow, r: parseFloat(c.borderTopLeftRadius) }; });
+  assert(brutal.bw >= 3, "bordure épaisse : " + brutal.bw);
+  assert(/\b0px\)?$|\s0px$/.test(brutal.sh.replace(/rgba?\([^)]*\)\s*/, "").trim()) || /(\d+)px (\d+)px 0px/.test(brutal.sh), "ombre franche sans flou : " + brutal.sh);
+  await axe(p, "néobrutaliste clair");
+  await p.click("[data-tab=settings]");
+  await p.selectOption("#setTheme", "dark");
+  await p.click("[data-tab=list]");
+  await axe(p, "néobrutaliste sombre");
+  await p.click("[data-tab=settings]");
+  await p.selectOption("#setStyle", "skeuo");
+  await p.selectOption("#setTheme", "light");
+  await p.click("[data-tab=list]");
+  const key = await p.locator("#nowToggle").evaluate((e) => { const c = getComputedStyle(e); return { sh: c.boxShadow, bw: parseFloat(c.borderTopWidth), r: parseFloat(c.borderTopLeftRadius), w: e.offsetWidth }; });
+  assert(/inset/.test(key.sh) && /\b0px 3px 0px\b/.test(key.sh), "touche en relief (reflet + ombre franche) : " + key.sh);
+  assert(key.bw >= 1 && key.r < key.w / 2, "touche à contour net, coins arrondis : " + JSON.stringify(key));
+  const bar = await p.locator(".now-card > .now-head").evaluate((e) => getComputedStyle(e).backgroundImage);
+  assert(/repeating-linear-gradient/.test(bar), "barre de titre rayée : " + bar);
+  await axe(p, "skeuomorphique clair");
+  await p.click("[data-tab=settings]");
+  await p.selectOption("#setTheme", "dark");
+  await p.click("[data-tab=list]");
+  await axe(p, "skeuomorphique sombre");
+  await p.reload(); await p.waitForSelector("#app[data-ready='1']");
+  eq(await p.evaluate(() => document.documentElement.dataset.style), "skeuo", "mémorisé");
+  return p;
+});
+
+spec("H5", "harmonie : trois couleurs tirées de l'accent, choisies d'un geste, mémorisées, lisibles", async () => {
+  const p = await openPhone();
+  await add(p, "A 10m"); await add(p, "B 10m");
+  const v = (name) => p.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim().toLowerCase(), name);
+  await p.click("[data-tab=settings]");
+  eq(await p.locator("#setAccent button").count(), 16, "16 couleurs");
+  eq(await p.locator("#setHarmony button").count(), 9, "9 harmonies");
+  eq(await p.locator("#setHarmony [aria-pressed=true]").getAttribute("data-harmony"), "single");
+  eq(await v("--accent-2"), await v("--accent"), "unie : une seule couleur");
+  await p.locator("#setAccent [data-accent=vermillion]").tap();
+  await p.locator("#setHarmony [data-harmony=triadic]").tap();
+  const [a1, a2, a3] = [await v("--accent"), await v("--accent-2"), await v("--accent-3")];
+  assert(a1 !== a2 && a2 !== a3 && a1 !== a3, `trois couleurs : ${a1} ${a2} ${a3}`);
+  const dots = await p.locator("#setHarmony [data-harmony=triadic] .hm-dots i").count();
+  eq(dots, 3, "chaque choix montre ses trois couleurs");
+  for (const [style, theme] of [["modern", "light"], ["skeuo", "dark"], ["brutal", "light"], ["brutal", "dark"], ["skeuo", "light"]]) {
+    await p.selectOption("#setStyle", style); await p.selectOption("#setTheme", theme);
+    await p.click("[data-tab=list]");
+    await axe(p, `harmonie triade, ${style} ${theme}`);
+    await p.click("[data-tab=settings]");
+    assert(/gradient/.test(await p.locator("#setAccent button").first().evaluate((e) => getComputedStyle(e).backgroundImage)), `pastilles colorées (${style})`);
+  }
+  await p.reload(); await p.waitForSelector("#app[data-ready='1']");
+  eq(await p.locator("#setHarmony [aria-pressed=true]").getAttribute("data-harmony"), "triadic", "mémorisée");
+  eq(await v("--accent-2"), a2);
   return p;
 });
 
