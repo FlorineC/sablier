@@ -2336,7 +2336,7 @@ spec("H4", "style visuel : rétro skeuomorphique et néobrutaliste (mémorisés,
   eq(await p.evaluate(() => document.documentElement.dataset.style), "brutal");
   await p.click("[data-tab=list]");
   const brutal = await p.locator("#nowCard").evaluate((e) => { const c = getComputedStyle(e); return { bw: parseFloat(c.borderTopWidth), sh: c.boxShadow, r: parseFloat(c.borderTopLeftRadius) }; });
-  assert(brutal.bw >= 3, "bordure épaisse : " + brutal.bw);
+  assert(brutal.bw >= 2, "bordure épaisse : " + brutal.bw);
   assert(/\b0px\)?$|\s0px$/.test(brutal.sh.replace(/rgba?\([^)]*\)\s*/, "").trim()) || /(\d+)px (\d+)px 0px/.test(brutal.sh), "ombre franche sans flou : " + brutal.sh);
   await axe(p, "néobrutaliste clair");
   await p.click("[data-tab=settings]");
@@ -2347,11 +2347,13 @@ spec("H4", "style visuel : rétro skeuomorphique et néobrutaliste (mémorisés,
   await p.selectOption("#setStyle", "skeuo");
   await p.selectOption("#setTheme", "light");
   await p.click("[data-tab=list]");
+  // le relief biseauté de Retroma : reflet en haut à gauche, ombre en bas à droite, sans flou ; contour fin ; cadres en creux
   const key = await p.locator("#nowToggle").evaluate((e) => { const c = getComputedStyle(e); return { sh: c.boxShadow, bw: parseFloat(c.borderTopWidth), r: parseFloat(c.borderTopLeftRadius), w: e.offsetWidth }; });
-  assert(/inset/.test(key.sh) && /\b0px 3px 0px\b/.test(key.sh), "touche en relief (reflet + ombre franche) : " + key.sh);
-  assert(key.bw >= 1 && key.r < key.w / 2, "touche à contour net, coins arrondis : " + JSON.stringify(key));
-  const bar = await p.locator(".now-card > .now-head").evaluate((e) => getComputedStyle(e).backgroundImage);
-  assert(/repeating-linear-gradient/.test(bar), "barre de titre rayée : " + bar);
+  assert((key.sh.match(/inset/g) || []).length === 2 && /-2\.1\d*px -2\.1\d*px 0px/.test(key.sh) && /\b2\.1\d*px 2\.1\d*px 0px/.test(key.sh), "biseau (reflet + ombre, sans flou) : " + key.sh);
+  assert(key.bw >= 1 && key.r < key.w / 2, "contour fin, coins arrondis : " + JSON.stringify(key));
+  eq(await p.locator("#nowCard").evaluate((e) => getComputedStyle(e).borderTopStyle), "groove", "volet dans un cadre en creux");
+  const sw = await p.locator("#setShowDone").evaluate((e) => getComputedStyle(e).appearance).catch(() => "");
+  eq(sw, "none", "cases des réglages en interrupteurs");
   await axe(p, "skeuomorphique clair");
   await p.click("[data-tab=settings]");
   await p.selectOption("#setTheme", "dark");

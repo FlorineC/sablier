@@ -1571,6 +1571,13 @@ function hslHue(hex) {
   const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
   return Math.round((h * 60 + 360) % 360);
 }
+function retroma(base, dark) {
+  const c = base.C < 0.04 ? 0.01 : base.C * (dark ? 0.22 : 0.32), H = base.H;
+  const t = (L, k = 1) => oklchToHex(L, c * k, H);
+  return dark
+    ? { rPaper: t(0.2), rPrimary: t(0.16), rActive: t(0.12), rDesk: t(0.12), rFrame: t(0.34), rOutline: t(0.58), rShadow: t(0.08), rRule: t(0.3), rInk: t(0.95, 0.3), rMuted: t(0.8, 0.5) }
+    : { rPaper: t(0.985), rPrimary: t(0.93), rActive: t(0.86), rDesk: t(0.8), rFrame: t(0.8), rOutline: t(0.24), rShadow: t(0.4), rRule: t(0.86), rInk: t(0.22, 0.5), rMuted: t(0.34, 0.6) };
+}
 const ROTATIONS = { analogous: [330, 30], split: [150, 210], triadic: [120, 240] };
 // Palette complète pour un accent, une harmonie et un mode (clair / sombre).
 export function palette(accent, harmony = "single", dark = false) {
@@ -1602,5 +1609,7 @@ export function palette(accent, harmony = "single", dark = false) {
     line: dark ? t(0.07, 0.6) : t(0.27, 0.9), rule: dark ? t(0.38) : t(0.8, 1.1),
     inkT: dark ? t(0.94, 0.4) : t(0.22, 0.8), mutedT: dark ? t(0.8, 0.5) : t(0.38, 0.8),
     hue: hslHue(a1.fg), // pour les teintes hsl(var(--hue) …) des fonds
+    // Rétro : les fonds et reliefs du thème de base de Retroma (oklch tiré de l'accent, chroma × 0,4 / × 0,3)
+    ...retroma(base, dark),
   };
 }
