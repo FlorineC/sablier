@@ -201,7 +201,15 @@ function markStarts(prev, next) {
 // s'il a modifié quelque chose depuis et que le serveur a changé aussi, les deux sont fusionnés
 // (C.mergeStates) au lieu que l'un écrase l'autre.
 let docRef = null, remoteReady = false, writing = false, writeQueued = false, writeTimer = null, unsubRemote = null;
-let base = null, baseKey = null, pendingServer = null, retryTimer = null;
+let base = null, baseKey = null, pendingServer = null, retryTimer = null, relistenTimer = null;
+// Garde-fous (G10) : un envoi sans réponse est abandonné, une écoute coupée est rétablie.
+const TX_TIMEOUT_MS = () => window.__SABLIER_TX_TIMEOUT || 20000;
+const RETRY_MS = () => window.__SABLIER_RETRY_MS || 15000;
+const RELISTEN_MS = () => window.__SABLIER_RELISTEN_MS || 5000;
+const withTimeout = (p, ms) => new Promise((resolve, reject) => {
+  const t = setTimeout(() => reject({ code: "timeout" }), ms);
+  p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+});
 const BASE_KEY = "sablier.syncBase";
 function loadBase(key) {
   try {
@@ -257,9 +265,25 @@ function connectRemote(ref, key) {
   base = loadBase(key);
   remoteReady = false;
   setSync("connexion…");
-  unsubRemote = docRef.onSnapshot(onRemoteSnapshot, () => setSync("hors ligne"));
+  listenRemote();
+}
+// Écoute du serveur ; si elle s'arrête sur une erreur (Firestore ne la relance pas), on la rétablit et on relit.
+function listenRemote() {
+  const ref = docRef;
+  if (!ref) return;
+  unsubRemote = ref.onSnapshot(onRemoteSnapshot, () => {
+    setSync("hors ligne");
+    clearTimeout(relistenTimer);
+    relistenTimer = setTimeout(() => {
+      if (ref !== docRef) return;
+      try { if (typeof unsubRemote === "function") unsubRemote(); } catch { /* déjà arrêtée */ }
+      listenRemote();
+      markStale();
+    }, RELISTEN_MS());
+  });
 }
 function disconnectRemote() {
+  clearTimeout(relistenTimer);
   if (typeof unsubRemote === "function") unsubRemote();
   unsubRemote = null; docRef = null; remoteReady = false;
 }
@@ -428,17 +452,17 @@ async function flushRemote() {
   const ref = docRef, sent = state, known = base;
   let conflicts = [], result = null;
   try {
-    result = await ref.transact((raw) => {
+    result = await withTimeout(ref.transact((raw) => {
       conflicts = [];
       const server = raw ? C.normalizeState(raw) : null;
       if (!server || sameVersion(server, known)) return { state: sent, write: true };
       const m = C.mergeStates(sent, server, known, now(), clientId);
       conflicts = m.conflicts;
       return { state: m.state, write: !sameVersion(m.state, server) };
-    });
+    }), TX_TIMEOUT_MS()); // sans réponse : abandonné (une réponse tardive arrivera comme une version du serveur)
   } catch (e) {
     setSync(e && e.code === "invalid_argument" ? "lecture seule" : "non synchronisé");
-    retryTimer = setTimeout(() => { if (dirty()) scheduleRemote(0); }, 15000); // réessai (et au retour du réseau)
+    retryTimer = setTimeout(() => { if (dirty()) scheduleRemote(0); }, RETRY_MS()); // réessai (et au retour du réseau)
   }
   writing = false;
   if (result && ref === docRef) {

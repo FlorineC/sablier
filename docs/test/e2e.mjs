@@ -1322,6 +1322,7 @@ const FIREBASE_MOCK = ({ users, docs }) => {
   window.__fbSet = (path, data) => store.set(path, JSON.parse(JSON.stringify(data)));
   const setUser = (u) => { current = u; authCbs.forEach((cb) => setTimeout(() => cb(u), 0)); };
   window.__fbWrites = [];
+  window.__fbBreakListeners = () => { const cbs = window.__fbErrCbs || []; window.__fbErrCbs = []; cbs.forEach((f) => f()); };
   window.__fbDoc = (path) => store.get(path);
   window.__SABLIER_FIREBASE_CONFIG = { apiKey: "test", projectId: "sablier-test" };
   window.__SABLIER_FIREBASE_MOCK = {
@@ -1342,10 +1343,17 @@ const FIREBASE_MOCK = ({ users, docs }) => {
     },
     signOut: async () => setUser(null),
     doc: (db, ...segs) => ({ path: segs.join("/") }),
-    onSnapshot: (ref, next) => { const l = listeners.get(ref.path) || []; l.push(next); listeners.set(ref.path, l); setTimeout(() => next(snap(ref.path)), 10); return () => {}; },
+    onSnapshot: (ref, next, err) => {
+      const l = listeners.get(ref.path) || []; l.push(next); listeners.set(ref.path, l);
+      (window.__fbErrCbs = window.__fbErrCbs || []).push(() => { listeners.set(ref.path, (listeners.get(ref.path) || []).filter((x) => x !== next)); if (err) err({ code: "unavailable" }); });
+      window.__fbListens = (window.__fbListens || 0) + 1;
+      setTimeout(() => next(snap(ref.path)), 10);
+      return () => listeners.set(ref.path, (listeners.get(ref.path) || []).filter((x) => x !== next));
+    },
     setDoc: async (ref, data) => { window.__fbWrites.push(ref.path); store.set(ref.path, JSON.parse(JSON.stringify(data))); emit(ref.path); },
     getDocFromServer: async (ref) => snap(ref.path),
     runTransaction: async (db, fn) => {
+      if (window.__fbHangNextTx) { window.__fbHangNextTx = false; return new Promise(() => {}); } // ne répond jamais
       let pending = null;
       const out = await fn({ get: async (ref) => snap(ref.path), set: (ref, data) => { pending = { ref, data }; } });
       if (pending) { window.__fbWrites.push(pending.ref.path); store.set(pending.ref.path, JSON.parse(JSON.stringify(pending.data))); emit(pending.ref.path); }
@@ -2027,6 +2035,43 @@ spec("G8", "réveil après une veille : l'appareil relit le serveur avant de sig
   eq(await p.evaluate(() => window.__sablierChimes), 0, "pas de signal pour une tâche finie ailleurs");
   eq(await p.evaluate(() => window.__dbDoc().lists[0].tasks.map((t) => t.title)), ["Plan A"], "la base n'est pas écrasée");
   return p;
+});
+spec("G10", "un envoi qui ne répond jamais ou une écoute coupée ne bloquent pas la synchro", async () => {
+  const t0 = Date.now();
+  const start = { version: 3, lists: [{ id: "main", name: "Ma liste", tasks: [tk("a", "Tâche A", 10)], active: null, alertedTaskId: null }],
+    currentListId: "main", later: [], done: [], trash: [], routines: [], settings: {}, updatedAtMs: t0 - 60000, writer: "tel" };
+  const context = await browser.newContext({ viewport: { width: 420, height: 860 } });
+  context.setDefaultTimeout(8000);
+  const f = await context.newPage();
+  f.errors = []; f.on("pageerror", (e) => f.errors.push(e.message));
+  await f.addInitScript(() => { window.__SABLIER_TX_TIMEOUT = 600; window.__SABLIER_RETRY_MS = 400; window.__SABLIER_RELISTEN_MS = 300; });
+  await f.addInitScript(FIREBASE_MOCK, { users: { "flo@ex.fr": { pw: "secret1", uid: "u1" } }, docs: { "users/u1": start } });
+  await f.goto(URL_, { waitUntil: "domcontentloaded" });
+  await f.waitForSelector("#app[data-ready='1']");
+  await f.fill("#authEmail", "flo@ex.fr"); await f.fill("#authPassword", "secret1"); await f.click("#authLogin");
+  await f.waitForFunction(() => document.getElementById("nowTitle").textContent.includes("Tâche A"));
+  const other = (title) => f.evaluate(({ title }) => {
+    const d = window.__fbDoc("users/u1");
+    d.lists[0].tasks.push({ id: "x" + Math.random().toString(36).slice(2, 7), emoji: "📌", title, minutes: 5, spentSec: 0 });
+    d.updatedAtMs = Date.now(); d.writer = "tel";
+    window.__SABLIER_FIREBASE_MOCK.setDoc({ path: "users/u1" }, d);
+  }, { title });
+  const serverTitles = () => f.evaluate(() => window.__fbDoc("users/u1").lists[0].tasks.map((t) => t.title));
+  // 1. l'envoi reste bloqué (réseau coupé en plein envoi) : abandonné puis relancé
+  await f.evaluate(() => { window.__fbHangNextTx = true; });
+  await f.fill("#quickAdd", "Ajout ici"); await f.press("#quickAdd", "Enter");
+  await f.waitForTimeout(200);
+  await other("Ajout ailleurs"); // l'autre appareil écrit pendant ce temps
+  await f.waitForFunction(() => window.__fbDoc("users/u1").lists[0].tasks.some((t) => t.title === "Ajout ici"), null, { timeout: 6000 });
+  eq((await serverTitles()).sort(), ["Ajout ailleurs", "Ajout ici", "Tâche A"].sort(), "les deux ajouts sont sur le serveur");
+  await f.waitForFunction(() => [...document.querySelectorAll("#taskList .task-title")].some((e) => e.value.includes("Ajout ailleurs")));
+  // 2. l'écoute du serveur est coupée par une erreur : rétablie, et les changements suivants arrivent
+  const listens = await f.evaluate(() => window.__fbListens);
+  await f.evaluate(() => window.__fbBreakListeners());
+  await f.waitForFunction((n) => window.__fbListens > n, listens, { timeout: 4000 });
+  await other("Après coupure");
+  await f.waitForFunction(() => [...document.querySelectorAll("#taskList .task-title")].some((e) => e.value.includes("Après coupure")), null, { timeout: 4000 });
+  return f;
 });
 spec("G9", "horloge en retard : une suppression faite ici n'est pas prise pour plus ancienne", async () => {
   const ahead = T0.getTime() + 10 * 60000; // l'autre appareil avance de 10 min

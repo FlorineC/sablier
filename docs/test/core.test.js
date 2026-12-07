@@ -954,6 +954,27 @@ spec("T2", "tâche en cours : seul le temps restant compte ; la limite suit la t
   const re = C.normalizeState(JSON.parse(JSON.stringify(s)));
   expect(tasks(re)[1].finishByMs).toBe(at(14, 50));
 });
+spec("T2", "tâche en cours qui dépasse : elle ne retient plus de temps, les suivantes sont raccourcies pour tenir l'heure limite", () => {
+  let s = withTasks({ title: "A", minutes: 10 }, { title: "B", minutes: 30 });
+  s = C.startTask(s, L(s), null, NOW);
+  s = C.setTaskFinishBy(s, tid(s, 1), at(14, 45));
+  // 14:15 : A a pris 15 min (5 de trop) ; il reste 30 min jusqu'à 14:45 pour B (30 prévues) → B tient pile
+  let p = C.plan(s, L(s), NOW + min(15));
+  expect(C.fmtClock(p.tasks[1].endAtMs)).toBe("14:45");
+  // 14:25 : A a pris 25 min ; il ne reste que 20 min pour B → B raccourcie à 20 min, fin 14:45
+  p = C.plan(s, L(s), NOW + min(25));
+  expect(Math.round(p.tasks[1].adjustedSec / 60)).toBe(20);
+  expect(C.fmtClock(p.tasks[1].startAtMs)).toBe("14:25");
+  expect(C.fmtClock(p.tasks[1].endAtMs)).toBe("14:45");
+  expect(p.tasks[0].adjustedSec < 0).toBe(true); // A reste affichée en dépassement
+  // avec un rendez-vous au lieu d'une fin voulue, pareil
+  let r = withTasks({ title: "A", minutes: 10 }, { title: "B", minutes: 30 }, { title: "C", minutes: 10 });
+  r = C.startTask(r, L(r), null, NOW);
+  r = C.updateTask(r, tid(r, 2), { plannedStart: "14:45" });
+  r = C.anchorPlanned(r, (d, hhmm) => C.timeOfDayToMs(NOW, hhmm));
+  p = C.plan(r, L(r), NOW + min(25));
+  expect([Math.round(p.tasks[1].adjustedSec / 60), C.fmtClock(p.tasks[2].startAtMs)]).toEqual([20, "14:45"]);
+});
 spec("T1", "heure du jour → horodatage", () => {
   expect(C.timeOfDayToMs(NOW, "15:30")).toBe(at(15, 30));
   expect(C.timeOfDayToMs(NOW, "7:05")).toBe(at(7, 5));

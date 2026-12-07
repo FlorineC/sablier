@@ -1491,14 +1491,15 @@ export function plan(state, listId, now) {
     let K = avail + idx.reduce((a, i) => a + E[i], 0);
     let factor = 1;
     if (K > 0 && avail < planned) {
-      // répartition au prorata ; une tâche qui a déjà consommé plus que sa part reçoit 0
+      // répartition au prorata ; une tâche qui a déjà consommé plus que sa part ne reçoit plus rien
+      // (la tâche en cours reste affichée en dépassement) et le temps restant va aux autres
       let free = idx.slice();
       for (let guard = 0; guard < 100; guard++) {
         const Pf = free.reduce((a, i) => a + P[i], 0);
         factor = Pf > 0 ? Math.min(1, K / Pf) : 1;
-        const over = free.filter((i) => l.tasks[i].id !== activeId && P[i] * factor < E[i]);
+        const over = free.filter((i) => P[i] * factor < E[i]);
         if (!over.length) break;
-        for (const i of over) { adjusted[i] = 0; factors[i] = factor; K -= E[i]; }
+        for (const i of over) { adjusted[i] = l.tasks[i].id === activeId ? P[i] * factor - E[i] : 0; factors[i] = factor; K -= E[i]; }
         free = free.filter((i) => !over.includes(i));
       }
       for (const i of free) { adjusted[i] = P[i] * factor - E[i]; factors[i] = factor; }

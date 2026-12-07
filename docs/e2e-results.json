@@ -1,5 +1,5 @@
 {
- "ranAt": "2026-12-07T07:55:13.765Z",
+ "ranAt": "2026-12-07T08:59:55.979Z",
  "results": [
   {
    "specId": "L1",
@@ -529,6 +529,11 @@
   {
    "specId": "G8",
    "name": "réveil après une veille : l'appareil relit le serveur avant de signaler ou d'écrire",
+   "ok": true
+  },
+  {
+   "specId": "G10",
+   "name": "un envoi qui ne répond jamais ou une écoute coupée ne bloquent pas la synchro",
    "ok": true
   },
   {
