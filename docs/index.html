@@ -86,7 +86,7 @@
       </article>
 
       <form class="quick-add" id="quickAddForm" autocomplete="off">
-        <input id="quickAdd" type="text" placeholder="Ajouter une tâche… ex. Emails 15m" aria-label="Nouvelle tâche (durée possible en fin : 15m, 1h30)" enterkeyhint="done">
+        <input id="quickAdd" type="text" placeholder="Ajouter une tâche" aria-label="Nouvelle tâche (durée possible en fin : 15m, 1h30)" enterkeyhint="done">
         <button type="button" class="add-top" id="quickAddTop" aria-label="Ajouter en haut de la liste" title="Ajouter en haut (Maj+Entrée)" data-icon="top"></button>
         <button type="submit" class="add-main" aria-label="Ajouter en bas de la liste" title="Ajouter en bas (Entrée)" data-icon="plus"></button>
       </form>
@@ -94,7 +94,7 @@
       <h3 class="queue-title" id="queueTitle" hidden>À suivre</h3>
       <ul class="task-list" id="taskList"></ul>
       <button class="add-deadline" id="addDeadline" data-icon="flag" hidden><span>Heure de fin voulue</span></button>
-      <p class="empty-hint" id="listEmpty" hidden>Liste vide. Ajoute une tâche ci-dessus, ou lance une routine.</p>
+      <p class="empty-hint" id="listEmpty" hidden>Liste vide</p>
       <div class="list-done">
         <button class="done-toggle" id="doneToggle" aria-expanded="false" hidden></button>
         <div id="listDone"></div>
@@ -105,7 +105,7 @@
     <section id="viewLater" hidden>
       <h2 class="view-title">Plus tard</h2>
       <div id="laterList"></div>
-      <p class="empty-hint" id="laterEmpty" hidden>Rien ici. Le bouton « Plus tard » d'une tâche la met de côté.</p>
+      <p class="empty-hint" id="laterEmpty" hidden>Rien de côté</p>
     </section>
 
     <!-- ======================= Terminées ======================= -->
@@ -113,7 +113,7 @@
       <h2 class="view-title">Terminées</h2>
       <p class="stats-line" id="doneStats"></p>
       <div id="doneList"></div>
-      <p class="empty-hint" id="doneEmpty" hidden>Aucune tâche terminée pour l'instant.</p>
+      <p class="empty-hint" id="doneEmpty" hidden>Rien de terminé</p>
       <button class="btn ghost block" id="clearDone" style="margin-top:14px" hidden>Vider l'historique</button>
     </section>
 
@@ -122,7 +122,7 @@
       <h2 class="view-title">Routines</h2>
       <button class="btn primary block" id="newRoutineBtn" style="margin-bottom:14px">＋ Nouvelle routine</button>
       <div id="routineList"></div>
-      <p class="empty-hint" id="routineEmpty" hidden>Une routine est une liste type que tu relances en un geste. Crée-la ici, ou enregistre une liste existante via ⋯ à côté des listes.</p>
+      <p class="empty-hint" id="routineEmpty" hidden>Aucune routine</p>
     </section>
 
     <!-- ======================= Éditeur de routine ======================= -->
@@ -144,7 +144,7 @@
       </div>
       <ul id="reItems"></ul>
       <form class="quick-add" id="reAddForm" autocomplete="off">
-        <input id="reAdd" type="text" placeholder="Ajouter une étape… ex. Café 10m" aria-label="Nouvelle étape" enterkeyhint="done">
+        <input id="reAdd" type="text" placeholder="Ajouter une étape" aria-label="Nouvelle étape" enterkeyhint="done">
         <button type="submit" class="add-main" aria-label="Ajouter l'étape" data-icon="plus"></button>
       </form>
       <p class="error" id="reError" hidden></p>
@@ -156,12 +156,12 @@
       <h2 class="view-title">Réglages</h2>
       <div class="settings">
         <p class="set-group">Minuteur</p>
-        <label class="setting"><span>Passer automatiquement à la tâche suivante quand le temps est écoulé</span><input type="checkbox" id="setAutoAdvance"></label>
-        <label class="setting"><span>Démarrer la suivante quand je clique sur « Terminé »</span><input type="checkbox" id="setAuto"></label>
+        <label class="setting"><span>Enchaîner quand le temps est écoulé</span><input type="checkbox" id="setAutoAdvance"></label>
+        <label class="setting"><span>Lancer la suivante quand je termine</span><input type="checkbox" id="setAuto"></label>
         <label class="setting"><span>Style d'horloge</span>
           <select id="setClock"><option value="ring">Anneau</option><option value="pie">Camembert</option><option value="digital">Chiffres</option></select>
         </label>
-        <label class="setting"><span>Prévenir avant la fin (couleur + son discret)</span>
+        <label class="setting"><span>Prévenir avant la fin</span>
           <select id="setWarn"><option value="0">Non</option><option value="10">10 % avant</option><option value="20">20 % avant</option><option value="25">25 % avant</option><option value="33">33 % avant</option><option value="50">50 % avant</option></select>
         </label>
         <p class="set-group">Son</p>
@@ -173,7 +173,7 @@
             <button class="icon-btn soft" id="testSound" aria-label="Tester le son" title="Tester le son" data-icon="sound"></button>
           </div>
         </div>
-        <label class="setting" id="ongoingRow" hidden><span>Notification pendant un minuteur (garde la synchro active)</span><input type="checkbox" id="setOngoing"></label>
+        <label class="setting" id="ongoingRow" hidden><span>Notification pendant un minuteur</span><input type="checkbox" id="setOngoing"></label>
         <div class="setting column" id="batteryRow" hidden><span>Batterie</span>
           <span class="sheet-note" id="batteryState"></span>
           <button class="btn ghost" id="batteryBtn" style="margin-top:8px" hidden>Ne pas restreindre Sablier</button>
@@ -183,16 +183,19 @@
         </label>
         <p class="set-group">Listes &amp; routines</p>
         <label class="setting"><span>Durée par défaut (min)</span><input type="number" id="setDefault" min="1" max="600" inputmode="numeric"></label>
-        <label class="setting"><span>Charger une routine dans une liste</span>
+        <label class="setting"><span>Routine ajoutée</span>
           <select id="setRoutineInsert"><option value="bottom">En bas</option><option value="top">En haut</option></select>
         </label>
-        <label class="setting"><span>Afficher les terminées en bas de la liste</span><input type="checkbox" id="setShowDone"></label>
+        <label class="setting"><span>Montrer les terminées</span><input type="checkbox" id="setShowDone"></label>
         <p class="set-group">Apparence</p>
         <label class="setting"><span>Thème</span>
           <select id="setTheme"><option value="auto">Automatique</option><option value="light">Clair</option><option value="dark">Sombre</option></select>
         </label>
         <label class="setting"><span>Style</span>
-          <select id="setStyle"><option value="modern">Moderne</option><option value="skeuo">Rétro</option><option value="brutal">Néobrutaliste</option></select>
+          <select id="setStyle"><option value="modern">Moderne</option><option value="skeuo">Rétro</option><option value="brutal">Néobrutaliste</option><option value="game">Jeu</option></select>
+        </label>
+        <label class="setting" id="tintRow" hidden><span>Intensité des couleurs</span>
+          <select id="setTint"><option value="soft">Douces</option><option value="vivid">Vives (comme Retroma)</option></select>
         </label>
         <div class="setting column"><span>Couleur</span><div class="swatches" id="setAccent" role="group" aria-label="Couleur d'accentuation"></div></div>
         <div class="setting column"><span>Harmonie</span><div class="harmonies" id="setHarmony" role="group" aria-label="Harmonie de couleurs"></div></div>
@@ -213,7 +216,6 @@
         </div>
       </div>
       <button class="btn ghost block" id="openShortcuts" style="margin-top:14px">Raccourcis clavier et gestes</button>
-      <a class="footer-link" href="tests.html">Spécifications &amp; résultats des tests →</a>
     </section>
 
     <!-- ======================= Focus ======================= -->
@@ -280,14 +282,14 @@
     </div>
     <div class="emoji-picker" id="emojiPicker" hidden>
       <div class="emoji-search-row">
-        <input type="search" id="emojiSearch" placeholder="Chercher un emoji : café, chat, sport…" autocomplete="off" aria-label="Chercher un emoji">
-        <button class="btn ghost" id="tsEmojiAuto" title="Choisir automatiquement d'après le titre">✨ Auto</button>
+        <input type="search" id="emojiSearch" placeholder="Chercher" autocomplete="off" aria-label="Chercher un emoji">
+        <button class="btn ghost" id="tsEmojiAuto" title="D'après le titre">Auto</button>
       </div>
       <div class="emoji-recent" id="emojiRecentWrap" hidden><span>Récents</span><div id="emojiRecent"></div></div>
       <div class="emoji-cats" id="emojiCats" role="tablist" aria-label="Catégories d'emoji"></div>
       <div class="emoji-grid" id="emojiGrid" role="listbox" aria-label="Emojis"></div>
     </div>
-    <label class="field ts-notes"><span>Notes</span><textarea id="tsNotes" rows="3" maxlength="1000" placeholder="Lien, mot de passe, détails…"></textarea></label>
+    <label class="field ts-notes"><span>Notes</span><textarea id="tsNotes" rows="3" maxlength="1000"></textarea></label>
     <div class="ts-finish">
       <label for="tsPlannedStart" data-icon="later"><span>Heure prévue</span></label>
       <input type="time" id="tsPlannedStart">
@@ -313,8 +315,8 @@
     <input type="text" id="listName" placeholder="Ex. Boulot, Cuisine, Ménage…" autocomplete="off" aria-labelledby="listSheetTitle">
     <button class="btn primary block" id="listSave">Créer</button>
     <div class="menu-list" id="listExtra">
-      <button id="listToRoutine">💾 Enregistrer cette liste comme routine</button>
-      <button id="listDelete" class="danger">🗑 Supprimer la liste</button>
+      <button id="listToRoutine">Enregistrer comme routine</button>
+      <button id="listDelete" class="danger">Supprimer la liste</button>
     </div>
   </div>
 </div>
@@ -326,8 +328,8 @@
     <div class="menu-list">
       <button data-rm="append"></button>
       <button data-rm="replace"></button>
-      <button data-rm="edit">✏️ Modifier la routine</button>
-      <button data-rm="delete" class="danger">🗑 Supprimer la routine</button>
+      <button data-rm="edit">Modifier la routine</button>
+      <button data-rm="delete" class="danger">Supprimer la routine</button>
     </div>
   </div>
 </div>
@@ -360,7 +362,6 @@
   <div class="sheet" role="dialog" aria-labelledby="authTitle">
     <div class="grabber" aria-hidden="true"></div>
     <h3 id="authTitle">Synchroniser tes appareils</h3>
-    <p class="sheet-note">Connecte-toi avec le même compte sur le web et sur ton téléphone pour retrouver partout tes listes, minuteurs et routines.</p>
     <input type="email" id="authEmail" placeholder="E-mail" autocomplete="email" inputmode="email" aria-label="E-mail">
     <input type="password" id="authPassword" placeholder="Mot de passe (6 caractères min.)" autocomplete="current-password" aria-label="Mot de passe">
     <p class="error" id="authError" hidden></p>

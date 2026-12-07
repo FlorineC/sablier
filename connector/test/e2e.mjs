@@ -34,19 +34,23 @@ const mock = http.createServer(async (req, res) => {
   const m = url.pathname.match(/^\/v1\/projects\/projet-test\/databases\/\(default\)\/documents(.*)$/);
   if (m) {
     const uid = (req.headers.authorization || "").replace("Bearer ID-", "");
-    if (m[1] === ":beginTransaction") { const t = "tx" + crypto.randomUUID(); txs.set(t, uid); return J(200, { transaction: t }); }
-    if (m[1] === ":rollback") return J(200, {});
+    // comme le vrai Firestore : un compte utilisateur ne peut pas ouvrir de transaction serveur
+    if (m[1] === ":beginTransaction") return J(403, { error: { code: 403, status: "PERMISSION_DENIED" } });
     if (m[1] === ":commit") {
-      const b = JSON.parse(body), w = b.writes[0].update;
+      const b = JSON.parse(body), wr = b.writes[0], w = wr.update;
       const target = w.name.split("/").pop();
       if (target !== uid) return J(403, { error: { status: "PERMISSION_DENIED" } });
-      docs.set(uid, w.fields);
+      const cur = docs.get(uid);
+      const pre = wr.currentDocument || {};
+      if (pre.exists === false && cur) return J(409, { error: { status: "ALREADY_EXISTS" } });
+      if (pre.updateTime && (!cur || cur.t !== pre.updateTime)) return J(400, { error: { status: "FAILED_PRECONDITION" } });
+      docs.set(uid, { fields: w.fields, t: new Date().toISOString() + "#" + crypto.randomUUID() });
       return J(200, { commitTime: new Date().toISOString() });
     }
     const dm = m[1].match(/^\/users\/([^/?]+)$/);
     if (dm && req.method === "GET") {
       if (dm[1] !== uid) return J(403, { error: { status: "PERMISSION_DENIED" } });
-      return docs.has(uid) ? J(200, { name: "x", fields: docs.get(uid) }) : J(404, { error: { status: "NOT_FOUND" } });
+      return docs.has(uid) ? J(200, { name: "x", fields: docs.get(uid).fields, updateTime: docs.get(uid).t }) : J(404, { error: { status: "NOT_FOUND" } });
     }
   }
   J(404, { error: { message: "inconnu " + url.pathname } });
@@ -169,7 +173,7 @@ test("MCP : ajouter des tâches écrit dans le document Firestore de l'utilisatr
   const r = await (await mcp("tools/call", { name: "ajouter_taches", arguments: { taches: [{ titre: "Emails", duree: 15 }, { titre: "Rapport", duree: "1h30" }] } })).json();
   assert.equal(r.result.isError, false, r.result.content[0].text);
   assert.match(r.result.content[0].text, /2 tâches ajoutées/);
-  const doc = fromFields(docs.get("u-florine"));
+  const doc = fromFields(docs.get("u-florine").fields);
   assert.deepEqual(doc.lists[0].tasks.map((t) => [t.title, t.minutes]), [["Emails", 15], ["Rapport", 90]]);
   assert.equal(doc.writer, "claude-connecteur");
   assert.ok(seen.some((x) => x.path.endsWith(":commit") && x.auth === "Bearer ID-u-florine"), "écrit avec le jeton de l'utilisatrice");
@@ -193,7 +197,7 @@ test("MCP : journée écrite puis relue (write_day → get_day), notes absentes 
   const g = JSON.parse((await (await mcp("tools/call", { name: "get_day", arguments: { date } })).json()).result.content[0].text);
   assert.deepEqual(g.tasks.map((t) => t.title), ["Douche", "Film"]);
   assert.equal(g.tasks[1].notes, "mdp-ultra-secret-42");
-  const doc = fromFields(docs.get("u-florine"));
+  const doc = fromFields(docs.get("u-florine").fields);
   assert.equal(doc.lists.find((l) => l.date === date).tasks[1].source.ref, "TIGER");
   assert.ok(!log.includes("mdp-ultra-secret-42"), "notes absentes des journaux du Worker");
 });

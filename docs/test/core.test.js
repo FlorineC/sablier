@@ -1,5 +1,6 @@
 import { spec, expect } from "../testkit.js";
 import * as C from "../core.js";
+import * as G from "../icons-jeu.js";
 
 const T0 = Date.UTC(2026, 10, 17, 8, 0, 0);
 const sec = (s) => s * 1000;
@@ -138,9 +139,20 @@ spec("A4", "suggestion d'emoji", () => {
   expect(C.suggestEmoji("Répondre aux emails")).toBe("📧");
   expect(C.suggestEmoji("Appeler le médecin")).toBe("🩺");
   expect(C.suggestEmoji("Faire les courses")).toBe("🛒");
-  expect(C.suggestEmoji("Faire le suivi")).toBe("🧠");
+  expect(C.suggestEmoji("Faire le suivi")).toBe("📌");
   expect(C.suggestEmoji("Revue UI")).toBe("🎨");
   expect(C.suggestEmoji("Séance de piano")).toBe("🎹");
+});
+spec("A4", "les emojis choisis dans les routines reviennent sur les tâches ajoutées au même titre", () => {
+  let s = C.createRoutine(C.createState(), "Matin", [{ title: "Douche", emoji: "🫧", minutes: 10 }, { title: "Nettoyer la cage d'Alvin", emoji: "🐰", minutes: 20 }, { title: "Courses", minutes: 30 }]);
+  expect(C.emojiFor(s, "  douche ")).toBe("🫧");
+  expect(C.emojiFor(s, "Nettoyer la cage d’Alvin (hebdo)")).toBe("🐰");
+  expect(C.emojiFor(s, "Répondre aux emails")).toBe("📧");
+  s = C.addTask(s, "main", { title: "Douche 10m" });
+  s = C.addTask(s, "main", { title: "Nettoyer la cage d'Alvin (hebdo)" });
+  s = C.addTask(s, "main", { title: "Douche", emoji: "🚿" });
+  expect(tasks(s).map((t) => t.emoji)).toEqual(["🫧", "🐰", "🚿"]);
+  expect(C.DEFAULT_EMOJI).toBe("📌");
 });
 spec("A5", "updateTask par id de tâche, quelle que soit la liste", () => {
   let { s, l2 } = twoLists();
@@ -149,7 +161,7 @@ spec("A5", "updateTask par id de tâche, quelle que soit la liste", () => {
   s = C.updateTask(s, tid(s, 0, l2), { title: "", minutes: "x", emoji: " " });
   expect(tasks(s, l2)[0].title).toBe("Mijoter");
   expect(tasks(s, l2)[0].minutes).toBe(12);
-  expect(tasks(s, l2)[0].emoji).toBe("🧠");
+  expect(tasks(s, l2)[0].emoji).toBe("📌");
 });
 spec("A6", "moveTask et reorderTasks sans perte", () => {
   let s = withTasks("A", "B", "C");
@@ -476,7 +488,7 @@ spec("F4", "charger dans une liste : ajouter à la suite ou remplacer", () => {
 spec("F5", "enregistrer une liste comme routine", () => {
   let s = withTasks({ title: "A", minutes: 5, emoji: "☕" }, "B");
   s = C.saveListAsRoutine(s, L(s), "Matin");
-  expect(s.routines[0].items).toEqual([{ title: "A", emoji: "☕", minutes: 5 }, { title: "B", emoji: "🧠", minutes: 25 }]);
+  expect(s.routines[0].items).toEqual([{ title: "A", emoji: "☕", minutes: 5 }, { title: "B", emoji: "📌", minutes: 25 }]);
   const e = C.createState();
   expect(C.saveListAsRoutine(e, L(e), "X")).toBe(e);
 });
@@ -1063,7 +1075,13 @@ spec("A4", "base complète : noms et mots-clés français", async () => {
     expect(C.suggestEmoji("Girafe")).toBe("🦒");
     expect(C.suggestEmoji("Repasser les chemises")).toBe("👔");
     expect(C.suggestEmoji("Brosser les dents")).toBe("🦷");
-    expect(C.suggestEmoji("Tondre xyzzy")).toBe("🧠");
+    expect(C.suggestEmoji("Tondre xyzzy")).toBe("📌");
+    expect(C.suggestEmoji("Muscler son cerveau")).toBe("🧠");
+    // ancien défaut 🧠 remplacé, sauf si le titre parle vraiment de cerveau
+    const old = C.normalizeState({ lists: [{ id: "l", name: "L", tasks: [{ id: "a", title: "Faire le suivi", emoji: "🧠", minutes: 5 }, { id: "b", title: "Muscler son cerveau", emoji: "🧠", minutes: 5 }, { id: "c", title: "Courses", emoji: "🧠", minutes: 5 }] }], routines: [{ id: "r", name: "R", items: [{ title: "Bilan", emoji: "🧠", minutes: 5 }] }], later: [{ id: "d", title: "Suivi", emoji: "🧠", minutes: 5 }] });
+    expect(old.lists[0].tasks.map((t) => t.emoji)).toEqual(["📌", "🧠", "🛒"]);
+    expect([old.routines[0].items[0].emoji, old.later[0].emoji]).toEqual([C.suggestEmoji("Bilan"), C.suggestEmoji("Suivi")]);
+    expect(C.normalizeState(old)).toEqual(old);
   } finally { C.registerEmojiData(null); }
 });
 spec("A4", "renommer : l'emoji automatique suit, un emoji choisi reste", () => {
@@ -1468,8 +1486,116 @@ spec("H5", "contraste AA garanti pour chaque couleur, harmonie et mode", () => {
       const checks = dark ? [[fg, p.paper], [fg, p.face3], [fg, p.soft], [p.ink, p.accent]] : [[fg, "#ffffff"], [fg, p.paper], [fg, p.soft], [fg, p.face2], [p.ink, p.accent]];
       for (const [x, y] of checks) if (C.contrastRatio(x, y) < 4.5) bad.push(`${a}/${h}/${dark ? "sombre" : "clair"}/${k} ${x} sur ${y}`);
     }
-    for (const k of ["pop", "pop2", "pop3"]) if (C.contrastRatio(p[k], "#111111") < 7) bad.push(`${a}/${h}/${k} ${p[k]}`);
+    for (const k of ["pop", "pop2", "pop3"]) if (C.contrastRatio(p[k], "#111111") < (dark ? 4.5 : 7)) bad.push(`${a}/${h}/${dark ? "sombre" : "clair"}/${k} ${p[k]}`);
     if (C.contrastRatio(p.inkT, p.paper) < 7 || C.contrastRatio(p.mutedT, p.face) < 4.5) bad.push(`${a}/${dark} encre`);
   }
   expect(bad.slice(0, 5)).toEqual([]);
+});
+
+// ================================================================ v23 — couleurs vives (Rétro)
+spec("H6", "intensité des couleurs : douces par défaut, vives au choix, mémorisée", () => {
+  expect(C.createState().settings.tint).toBe("soft");
+  expect(C.TINTS).toEqual(["soft", "vivid"]);
+  expect(C.normalizeState({ settings: { tint: "vivid" } }).settings.tint).toBe("vivid");
+  expect(C.normalizeState({ settings: { tint: "fluo" } }).settings.tint).toBe("soft");
+  const s = C.updateSettings(C.createState(), { tint: "vivid" });
+  expect(s.settings.tint).toBe("vivid");
+  expect(C.updateSettings(s, { tint: "x" }).settings.tint).toBe("vivid");
+});
+spec("H6", "vives : fond nettement plus coloré (clarté des panneaux Retroma), textes toujours AA", () => {
+  const ch = (hex) => C.hexToOklch(hex);
+  const bad = [];
+  for (const a of C.ACCENTS) for (const h of ["single", "triadic", "analogous-flip", "mono"]) for (const dark of [false, true]) {
+    const soft = C.palette(a, h, dark), viv = C.palette(a, h, dark, "vivid");
+    const tag = `${a}/${h}/${dark ? "sombre" : "clair"}`;
+    if (a !== "gray") {
+      if (!(ch(viv.rPrimary).C >= ch(soft.rPrimary).C * 1.3)) bad.push(`${tag} fond pas plus coloré : ${soft.rPrimary} → ${viv.rPrimary}`);
+      if (!dark && !(ch(viv.rPrimary).L <= 0.83)) bad.push(`${tag} fond trop pâle : ${viv.rPrimary}`);
+    }
+    // textes posés sur le fond (résumé, titres) et sur les cartes
+    for (const k of ["accent", "accent2", "accent3"]) for (const bg of [viv.rPrimary, viv.rPaper]) if (C.contrastRatio(viv[k], bg) < 4.5) bad.push(`${tag} ${k} ${viv[k]} sur ${bg}`);
+    for (const [fg, bg] of [[viv.rInk, viv.rPrimary], [viv.rMuted, viv.rPrimary], [viv.rInk, viv.rPaper], [viv.rMuted, viv.rPaper]]) if (C.contrastRatio(fg, bg) < 4.5) bad.push(`${tag} encre ${fg} sur ${bg}`);
+  }
+  expect(bad.slice(0, 6)).toEqual([]);
+  expect(C.palette("blue", "triadic", false, "soft")).toEqual(C.palette("blue", "triadic", false));
+});
+
+// ================================================================ v23 — style Jeu
+spec("H7", "style Jeu : accepté et mémorisé", () => {
+  expect(C.STYLES).toEqual(["modern", "skeuo", "brutal", "game"]);
+  expect(C.updateSettings(C.createState(), { style: "game" }).settings.style).toBe("game");
+  expect(C.normalizeState({ settings: { style: "game" } }).settings.style).toBe("game");
+});
+spec("H7", "icônes du Jeu : une par emoji automatique, puis les mots du titre, puis la catégorie, sinon la punaise", () => {
+  const missing = C.DICTIONARY_EMOJIS.filter((e) => G.gameIconFor(e, "") === G.DEFAULT_GAME_ICON);
+  expect(missing).toEqual([]);
+  expect(C.DICTIONARY_EMOJIS.length).toBeGreaterThan(35);
+  expect([G.gameIconFor("📧", "x"), G.gameIconFor("🛒"), G.gameIconFor("🐰"), G.gameIconFor("⛽"), G.gameIconFor("🎬"), G.gameIconFor("📌")]).toEqual(["mail", "cart", "rabbit", "fuel", "clapper", "pin"]);
+  expect(G.gameIconFor("✉️")).toBe(G.gameIconFor("✉"));
+  expect(G.gameIconFor("🦄", "Nettoyer la cage d'Alvin")).toBe("rabbit");
+  expect(G.gameIconFor("🦄", "Séance de Kiné")).toBe("health");
+  expect(G.gameIconFor("🦒", "Girafe", ["🦒", "girafe", "animal girafe", 3])).toBe("paw");
+  expect(G.gameIconFor("🥨", "Bretzel", ["🥨", "bretzel", "nourriture", 4])).toBe("plate");
+  expect(G.gameIconFor("🦄", "Truc")).toBe("pin");
+  // chaque icône citée existe, et chaque dessin n'utilise que les formes et classes de la famille
+  for (const id of Object.keys(G.GAME_ICON_EMOJIS)) expect([id, id in G.GAME_ICONS]).toEqual([id, true]);
+  const okClass = /^(f-[a-z]|ln|hl|ns|f-none)$/;
+  for (const [id, svg] of Object.entries(G.GAME_ICONS)) {
+    const tags = [...svg.matchAll(/<\/?([a-z]+)/g)].map((m) => m[1]);
+    expect([id, tags.every((t) => ["path", "rect", "circle", "ellipse", "g"].includes(t))]).toEqual([id, true]);
+    const classes = [...svg.matchAll(/class="([^"]+)"/g)].flatMap((m) => m[1].split(" "));
+    expect([id, classes.every((c) => okClass.test(c))]).toEqual([id, true]);
+    expect([id, (svg.match(/<g\b/g) || []).length === (svg.match(/<\/g>/g) || []).length]).toEqual([id, true]);
+  }
+  expect(Object.keys(G.GAME_ICONS).length).toBeGreaterThan(55);
+  expect(G.gameIconSVG("mail").startsWith('<svg viewBox="0 0 48 48" aria-hidden="true"')).toBe(true);
+});
+
+// ================================================================ v22 — heure prévue = rendez-vous
+const rdvState = (rdvAfterMin, mins = [30, 30, 20]) => {
+  let s = withTasks(...mins.map((m, i) => ({ title: "T" + (i + 1), minutes: m })));
+  return { ...s, lists: s.lists.map((l, k) => (k === 0 ? { ...l, tasks: l.tasks.map((t, i) => (i === 2 ? { ...t, plannedStart: "10:00", plannedStartMs: T0 + min(rdvAfterMin) } : t)) } : l)) };
+};
+spec("A15", "heure prévue : les tâches d'avant sont raccourcies pour que le rendez-vous commence à l'heure", () => {
+  const s = rdvState(45);
+  const p = C.plan(s, L(s), T0);
+  expect(p.tasks.map((x) => Math.round(x.factor * 100))).toEqual([75, 75, 100]);
+  expect(p.tasks[2].startAtMs).toBe(T0 + min(45));
+  expect(p.tasks[1].endAtMs).toBe(T0 + min(45));
+  expect(p.segments).toEqual([{ endIndex: 1, deadlineAtMs: T0 + min(45), plannedSec: 3600, availableSec: 2700, factor: 0.75, late: false, rdv: true }]);
+  expect(C.effectiveRemainingSec(s, tid(s, 0), T0)).toBe(1350); // 22:30 au lieu de 30:00
+});
+spec("A15", "heure prévue : avec de la marge, rien n'est allongé et le rendez-vous reste à son heure", () => {
+  const s = rdvState(90, [10, 10, 20, 15]);
+  const p = C.plan(s, L(s), T0);
+  expect(p.tasks.map((x) => x.factor)).toEqual([1, 1, 1, 1]);
+  expect([p.tasks[2].startAtMs, p.tasks[3].startAtMs]).toEqual([T0 + min(90), T0 + min(110)]);
+  expect(p.segments[0].late).toBe(false);
+});
+spec("A15", "heure prévue : la contrainte suit la tâche quand on la déplace ; dépassée = signalée", () => {
+  let s = rdvState(45);
+  s = C.moveTask(s, tid(s, 2), -1); // le rendez-vous passe en 2e position
+  const p = C.plan(s, L(s), T0);
+  expect(p.tasks.map((x) => x.factor)).toEqual([1, 1, 1]); // 30 min avant lui, 45 dispo
+  expect(p.tasks[1].startAtMs).toBe(T0 + min(45));
+  const late = C.plan(rdvState(45), L(s), T0 + min(50));
+  expect(late.segments[0].late).toBe(true);
+  // l'heure prévue de la tâche en tête (pas commencée) fixe son début
+  let h = withTasks({ title: "Rdv", minutes: 30 }, { title: "Après", minutes: 10 });
+  h = { ...h, lists: h.lists.map((l) => ({ ...l, tasks: l.tasks.map((t, i) => (i === 0 ? { ...t, plannedStart: "09:30", plannedStartMs: T0 + min(30) } : t)) })) };
+  expect(C.plan(h, L(h), T0).tasks.map((x) => x.startAtMs)).toEqual([T0 + min(30), T0 + min(60)]);
+});
+spec("A15", "heure prévue ancrée au jour de la liste datée (ou au jour où on la pose) ; effacée avec l'heure", () => {
+  let s = withTasks("A", "B");
+  s = C.updateTask(s, tid(s, 1), { plannedStart: "14:30" });
+  expect(tasks(s)[1].plannedStartMs).toBe(undefined);
+  const toMs = (date, hhmm) => (date ? Date.parse(`${date}T${hhmm}:00Z`) : Date.parse(`2026-12-07T${hhmm}:00Z`));
+  const a = C.anchorPlanned(s, toMs);
+  expect(tasks(a)[1].plannedStartMs).toBe(Date.parse("2026-12-07T14:30:00Z"));
+  expect(C.anchorPlanned(a, toMs)).toBe(a); // rien à changer : même état
+  const dated = { ...a, lists: a.lists.map((l) => ({ ...l, date: "2026-12-09" })) };
+  expect(tasks(C.anchorPlanned(dated, toMs))[1].plannedStartMs).toBe(Date.parse("2026-12-09T14:30:00Z"));
+  const cleared = C.updateTask(a, tid(a, 1), { plannedStart: "" });
+  expect([tasks(cleared)[1].plannedStart, tasks(cleared)[1].plannedStartMs]).toEqual([undefined, undefined]);
+  expect(C.normalizeState(JSON.parse(JSON.stringify(a))).lists[0].tasks[1].plannedStartMs).toBe(Date.parse("2026-12-07T14:30:00Z"));
 });

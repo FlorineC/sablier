@@ -13,6 +13,8 @@ const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
 const TZ = "Europe/Paris";
 const NOW = Date.UTC(2026, 11, 3, 13, 0, 0); // 3 déc. 2026, 14:00 à Paris
+// Fausse clé assemblée à l'exécution : le texte du fichier n'a pas la forme d'une clé (voir le test « dépôt »).
+const FAKE_KEY = ["AIza", "FAUSSE-CLE-DE-TEST", "0".repeat(17)].join("");
 
 // Base en mémoire avec le même contrat que firestoreStore.
 function memStore(initial = null) {
@@ -48,38 +50,47 @@ test("valeurs Firestore : aller-retour d'un état complet", () => {
   assert.deepEqual(fromFields(f), JSON.parse(JSON.stringify(s)));
   assert.deepEqual(fromFields(toFields({ a: [], b: null, c: { d: true } })), { a: [], b: null, c: { d: true } });
 });
-test("firestoreStore : transaction, document absent, relance sur conflit, refus", async () => {
+test("firestoreStore : écriture conditionnelle (comme le SDK), document absent, relance sur conflit, refus", async () => {
   const cfg = firebaseConfig({ FIREBASE_API_KEY: "k", FIREBASE_PROJECT_ID: "p", FIRESTORE_URL: "https://fs" });
-  let stored = null, conflicts = 1;
+  let stored = null, version = 0, sneaky = 1;
   const calls = [];
   const fake = async (url, init) => {
-    calls.push([init.method, url.replace("https://fs/v1/projects/p/databases/(default)/documents", ""), init.headers.Authorization]);
+    calls.push([init.method, url.replace("https://fs/v1/projects/p/databases/(default)/documents", ""), init.headers.Authorization, init.body]);
     const J = (status, body) => new Response(JSON.stringify(body), { status });
-    if (url.endsWith(":beginTransaction")) return J(200, { transaction: "tx1" });
-    if (url.endsWith(":rollback")) return J(200, {});
+    if (url.endsWith(":beginTransaction")) return J(403, { error: { status: "PERMISSION_DENIED" } }); // comme Firestore avec un compte utilisateur
     if (url.endsWith(":commit")) {
-      if (conflicts-- > 0) return J(409, { error: { status: "ABORTED" } });
-      stored = JSON.parse(init.body).writes[0].update.fields;
+      const w = JSON.parse(init.body).writes[0];
+      if (stored && sneaky-- > 0) version++; // quelqu'un écrit entre la lecture et l'écriture
+      const cur = stored ? "t" + version : null;
+      if (w.currentDocument.exists === false && cur) return J(409, { error: { status: "ALREADY_EXISTS" } });
+      if (w.currentDocument.updateTime && w.currentDocument.updateTime !== cur) return J(400, { error: { status: "FAILED_PRECONDITION" } });
+      stored = w.update.fields; version++;
       return J(200, {});
     }
-    if (init.method === "GET") return stored ? J(200, { fields: stored }) : J(404, { error: { status: "NOT_FOUND" } });
+    if (init.method === "GET") return stored ? J(200, { fields: stored, updateTime: "t" + version }) : J(404, { error: { status: "NOT_FOUND" } });
     return J(500, {});
   };
   const store = firestoreStore(cfg, "u1", async () => "TOKEN", fake);
   assert.equal(await store.read(), null);
   const r = await store.update((before) => ({ ...(before || {}), n: 1 }));
   assert.equal(r.changed, true);
-  assert.deepEqual(await store.read(), { n: 1 });
-  assert.ok(calls.some((c) => c[1] === "/users/u1?transaction=tx1"), "lecture dans la transaction");
-  assert.equal(calls.filter((c) => c[1] === ":commit").length, 2, "relancée après un conflit");
+  assert.ok(calls.some((c) => c[1] === ":commit" && /"exists":false/.test(c[3])), "création : le document ne doit pas exister");
+  const r2 = await store.update((before) => ({ ...before, n: before.n + 1 }));
+  assert.equal(r2.changed, true);
+  assert.deepEqual(await store.read(), { n: 2 });
+  assert.ok(calls.some((c) => c[1] === ":commit" && /"updateTime":"t\d+"/.test(c[3])), "mise à jour conditionnée à l'heure lue");
+  assert.equal(calls.filter((c) => c[1] === ":commit").length, 3, "relancée après une écriture concurrente");
+  assert.ok(!calls.some((c) => c[1].includes("beginTransaction")), "pas de transaction serveur (refusée aux comptes utilisateurs)");
   assert.ok(calls.every((c) => c[2] === "Bearer TOKEN"), "jeton de l'utilisatrice");
   const same = await store.update((b) => b);
   assert.equal(same.changed, false);
   const denied = firestoreStore(cfg, "u1", async () => "T", async () => new Response("{}", { status: 403 }));
   await assert.rejects(denied.read(), /règles Firestore/);
+  const deniedWrite = firestoreStore(cfg, "u1", async () => "T", async (url) => new Response(url.endsWith(":commit") ? JSON.stringify({ error: { status: "PERMISSION_DENIED" } }) : "{}", { status: url.endsWith(":commit") ? 403 : 404 }));
+  await assert.rejects(deniedWrite.update(() => ({ n: 1 })), /Écriture refusée par les règles Firestore/);
 });
 test("connexion Firebase : erreurs en français, Referer, cache du jeton", async () => {
-  const cfg = firebaseConfig({ FIREBASE_API_KEY: "AIzaSyA-1234567890abcdefghijklmnopqrstu", FIREBASE_PROJECT_ID: "p", SABLIER_REFERER: "https://moi.github.io/", IDENTITY_URL: "https://id", SECURETOKEN_URL: "https://st" });
+  const cfg = firebaseConfig({ FIREBASE_API_KEY: FAKE_KEY, FIREBASE_PROJECT_ID: "p", SABLIER_REFERER: "https://moi.github.io/", IDENTITY_URL: "https://id", SECURETOKEN_URL: "https://st" });
   const seen = [];
   const fake = async (url, init) => {
     seen.push({ url, referer: init.headers.Referer });
@@ -101,7 +112,7 @@ test("connexion Firebase : erreurs en français, Referer, cache du jeton", async
 });
 
 test("connexion qui échoue : la cause exacte est expliquée (configuration, clé limitée, projet, méthode)", async () => {
-  const env = { FIREBASE_API_KEY: "AIzaSyA-1234567890abcdefghijklmnopqrstu", FIREBASE_PROJECT_ID: "sablier-flo", IDENTITY_URL: "https://id" };
+  const env = { FIREBASE_API_KEY: FAKE_KEY, FIREBASE_PROJECT_ID: "sablier-flo", IDENTITY_URL: "https://id" };
   assert.match(configProblem(firebaseConfig({ ...env, FIREBASE_API_KEY: "REMPLACE_PAR_TON_API_KEY" })), /FIREBASE_API_KEY n'est pas rempli/);
   assert.match(configProblem(firebaseConfig({ ...env, FIREBASE_API_KEY: "k" })), /commence par « AIza »/);
   assert.match(configProblem(firebaseConfig({ ...env, FIREBASE_PROJECT_ID: "REMPLACE_PAR_TON_PROJECT_ID" })), /FIREBASE_PROJECT_ID/);
@@ -484,6 +495,59 @@ test("écritures datées après la version lue, même si un appareil avait l'hor
   const ctx = { store, now: () => NOW, tz: TZ };
   await handleRpc({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "ajouter_taches", arguments: { taches: [{ titre: "B" }] } } }, ctx);
   assert.ok(store.doc.updatedAtMs > before, "outil général aussi");
+});
+
+test("planned_start = rendez-vous : les tâches d'avant sont raccourcies pour qu'il commence à l'heure", async () => {
+  const store = memStore(C.createState());
+  await day(store, "write_day", { date: TODAY, mode: "replace", tasks: [T("Mails", 60), T("Ménage", 60), T("Kiné", 30, { planned_start: "15:30" }), T("Film", 90)] });
+  const d = await day(store, "get_day", { date: TODAY });
+  const todo = d.tasks.filter((t) => t.status === "todo");
+  assert.deepEqual(todo.map((t) => [t.title, t.eta_start, t.eta_end]), [["Mails", "14:00", "14:45"], ["Ménage", "14:45", "15:30"], ["Kiné", "15:30", "16:00"], ["Film", "16:00", "17:30"]]);
+  // avec de la marge : le rendez-vous reste à son heure, rien n'est allongé
+  await day(store, "write_day", { date: TODAY, mode: "replace", tasks: [T("Mails", 15), T("Kiné", 30, { planned_start: "15:30" })] });
+  const d2 = await day(store, "get_day", { date: TODAY });
+  assert.deepEqual(d2.tasks.filter((t) => t.status === "todo").map((t) => [t.eta_start, t.eta_end]), [["14:00", "14:15"], ["15:30", "16:00"]]);
+  // journée de demain : l'heure vaut pour ce jour-là
+  await day(store, "write_day", { date: TOMORROW, mode: "replace", tasks: [T("A", 30), T("Rdv", 30, { planned_start: "09:00" })] });
+  const l = C.normalizeState(store.doc).lists.find((x) => x.date === TOMORROW);
+  assert.equal(l.tasks[1].plannedStartMs, Date.UTC(2026, 11, 4, 8, 0, 0));
+});
+
+test("emojis des routines : repris sur les tâches du planificateur et des outils (même titre ou étape citée)", async () => {
+  const s0 = C.createRoutine(C.createState(), "Matin", [{ title: "Douche", emoji: "🫧", minutes: 10 }, { title: "Nettoyer la cage d'Alvin", emoji: "🐰", minutes: 20 }]);
+  const st = memStore(s0);
+  await day(st, "write_day", { date: TOMORROW, mode: "replace", tasks: [
+    T("douche", 10, { icon: "🚿" }),
+    T("Nettoyer la cage d'Alvin (hebdo)", 20),
+    T("Se laver", 10, { source: { kind: "routine", ref: "douche" } }),
+    T("Répondre aux emails", 15),
+    T("Film", 90, { icon: "🎬" }),
+  ] });
+  const l = state(st).lists.find((x) => x.date === TOMORROW);
+  assert.deepEqual(l.tasks.map((t) => t.emoji), ["🫧", "🐰", "🫧", "📧", "🎬"]);
+  await call(st, "ajouter_taches", { taches: [{ titre: "Douche" }] });
+  assert.equal(state(st).lists[0].tasks.at(-1).emoji, "🫧");
+});
+
+// ---------------------------------------------------------------- dépôt public
+// GitHub (et d'autres scanners) signalent tout texte de la forme d'une clé Google : AIza + 35 caractères.
+// Aucune fausse clé de test ne doit avoir cette forme ; la vraie reste dans wrangler.jsonc, jamais commité.
+test("dépôt : aucun texte en forme de clé Google (alerte « secret » de GitHub)", () => {
+  const root = new URL("../../", import.meta.url);
+  const skip = /(^|\/)(node_modules|\.git|build|\.gradle|\.wrangler)(\/|$)|^android\/app\/src\/main\/assets\/public\/|^connector\/wrangler\.jsonc$/;
+  const text = /\.(m?js|jsonc?|html|css|md|rules|webmanifest|toml|ya?ml|xml|gradle|properties|txt)$/;
+  const shape = new RegExp("AI" + "za[0-9A-Za-z_-]{35}");
+  const hits = [];
+  const walk = (rel) => {
+    for (const e of fs.readdirSync(new URL(rel || ".", root), { withFileTypes: true })) {
+      const p = rel + e.name + (e.isDirectory() ? "/" : "");
+      if (skip.test(p)) continue;
+      if (e.isDirectory()) walk(p);
+      else if (text.test(e.name)) fs.readFileSync(new URL(p, root), "utf8").split("\n").forEach((line, i) => { if (shape.test(line)) hits.push(`${p}:${i + 1}`); });
+    }
+  };
+  walk("");
+  assert.deepEqual(hits, []);
 });
 
 let failed = 0;

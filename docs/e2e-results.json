@@ -1,5 +1,5 @@
 {
- "ranAt": "2026-12-06T11:51:10.008Z",
+ "ranAt": "2026-12-07T07:55:13.765Z",
  "results": [
   {
    "specId": "L1",
@@ -592,6 +592,11 @@
    "ok": true
   },
   {
+   "specId": "A15",
+   "name": "heure prévue = rendez-vous : les tâches d'avant se resserrent pour qu'il commence à l'heure",
+   "ok": true
+  },
+  {
    "specId": "G6",
    "name": "modifier une liste dans l'appli note l'heure de modification ; démarrer le minuteur non",
    "ok": true
@@ -619,6 +624,21 @@
   {
    "specId": "H5",
    "name": "harmonie : trois couleurs tirées de l'accent, choisies d'un geste, mémorisées, lisibles",
+   "ok": true
+  },
+  {
+   "specId": "H5",
+   "name": "tuiles des emojis : lisibles dans chaque style, thème et couleur (ni vives ni éblouissantes)",
+   "ok": true
+  },
+  {
+   "specId": "H6",
+   "name": "Rétro : couleurs vives comme Retroma (fond coloré, cartes teintées par l'harmonie), lisibles, mémorisées",
+   "ok": true
+  },
+  {
+   "specId": "H7",
+   "name": "style Jeu : icônes dessinées à la place des emojis, partout, et lisible en clair comme en sombre",
    "ok": true
   }
  ]

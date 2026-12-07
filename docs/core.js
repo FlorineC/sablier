@@ -24,12 +24,17 @@ const LEGACY_SOUNDS = { gong: "bowl", beep: "harp" };
 const ROUTINE_INSERT = ["bottom", "top"];
 export const DEFAULT_SETTINGS = Object.freeze({
   sound: true, autoStartNext: true, defaultMinutes: 25, theme: "auto", showDone: false,
-  clockStyle: "ring", accent: "green", autoAdvance: false, routineInsert: "bottom", soundType: "chime", warnPercent: 0, style: "modern", harmony: "single",
+  clockStyle: "ring", accent: "green", autoAdvance: false, routineInsert: "bottom", soundType: "chime", warnPercent: 0, style: "modern", harmony: "single", tint: "soft",
 });
-export const STYLES = ["modern", "skeuo", "brutal"];
+export const STYLES = ["modern", "skeuo", "brutal", "game"];
+// Intensité des couleurs du style Rétro : douces, ou vives comme Retroma.
+export const TINTS = ["soft", "vivid"];
 export const WARN_PERCENTS = [0, 10, 20, 25, 33, 50];
 const THEMES = ["auto", "light", "dark"];
-const DEFAULT_EMOJI = "🧠";
+// Emoji par défaut quand rien ne correspond au titre (avant la v23 : 🧠, remplacé à la lecture).
+export const DEFAULT_EMOJI = "📌";
+const LEGACY_DEFAULT_EMOJI = "🧠";
+const migrateEmoji = (emoji, title) => (emoji === LEGACY_DEFAULT_EMOJI ? suggestEmoji(title) : emoji);
 const MAIN_LIST_ID = "main";
 const MAIN_LIST_NAME = "Ma liste";
 
@@ -93,6 +98,7 @@ function normalizeSettings(raw) {
     soundType: SOUNDS.includes(r.soundType) ? r.soundType : LEGACY_SOUNDS[r.soundType] || DEFAULT_SETTINGS.soundType,
     warnPercent: WARN_PERCENTS.includes(Number(r.warnPercent)) ? Number(r.warnPercent) : DEFAULT_SETTINGS.warnPercent,
     style: STYLES.includes(r.style) ? r.style : DEFAULT_SETTINGS.style,
+    tint: TINTS.includes(r.tint) ? r.tint : DEFAULT_SETTINGS.tint,
   };
 }
 
@@ -104,6 +110,7 @@ function copyTaskExtras(t, raw) {
   if (typeof raw.notes === "string" && raw.notes.trim()) t.notes = raw.notes.trim().slice(0, NOTES_MAX);
   const ps = HHMM(raw.plannedStart);
   if (ps) t.plannedStart = ps;
+  if (ps && Number.isFinite(raw.plannedStartMs)) t.plannedStartMs = raw.plannedStartMs;
   const src = raw.source;
   if (src && typeof src === "object" && SOURCE_KINDS.includes(src.kind)) {
     t.source = { kind: src.kind };
@@ -125,7 +132,7 @@ function normalizeTaskList(arr, seen, extra) {
     const spent = Number(raw.spentSec);
     const t = {
       id,
-      emoji: String(raw.emoji ?? "").trim() || suggestEmoji(title),
+      emoji: migrateEmoji(String(raw.emoji ?? "").trim(), title) || suggestEmoji(title),
       title,
       minutes: toStoredMinutes(raw.minutes) ?? DEFAULT_SETTINGS.defaultMinutes,
       spentSec: Number.isFinite(spent) && spent > 0 ? Math.floor(spent) : 0,
@@ -328,6 +335,8 @@ const EMOJI_DICTIONARY = [
   [["drag", "maquillage", "costume", "perruque"], "💄"],
 ];
 
+// Emojis de l'emoji automatique (le style Jeu a une icône pour chacun).
+export const DICTIONARY_EMOJIS = [...new Set(EMOJI_DICTIONARY.map(([, e]) => e))];
 function normalizeText(str) {
   return String(str ?? "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[’]/g, "'");
 }
@@ -385,6 +394,16 @@ export function suggestEmoji(title) {
   if (best) return best.emoji;
   return searchIndexFor(norm) || DEFAULT_EMOJI;
 }
+// Emojis choisis par Florine dans ses routines : une tâche ajoutée avec le titre d'une étape reprend son emoji
+// (casse, accents, apostrophes et parenthèses ignorés : « Nettoyer la cage d'Alvin (hebdo) » = « Nettoyer la cage d'Alvin »).
+const titleKey = (t) => normalizeText(t).replace(/\([^)]*\)/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
+export function personalEmoji(state, title) {
+  const k = titleKey(title);
+  if (!k || !state) return null;
+  for (const r of state.routines || []) for (const it of r.items || []) if (it.emoji && titleKey(it.title) === k) return it.emoji;
+  return null;
+}
+export const emojiFor = (state, title) => personalEmoji(state, title) || suggestEmoji(title);
 
 
 // ---------------------------------------------------------------- accès
@@ -441,7 +460,7 @@ export function addTask(state, listId, { title, minutes, emoji } = {}, { positio
   const list = getList(s, listId);
   const task = {
     id: uid(),
-    emoji: String(emoji ?? "").trim() || suggestEmoji(parsed.title),
+    emoji: String(emoji ?? "").trim() || emojiFor(state, parsed.title),
     title: parsed.title,
     minutes: mins !== null ? clamp(mins, MIN_MINUTES, MAX_MINUTES) : s.settings.defaultMinutes,
     spentSec: 0,
@@ -461,17 +480,21 @@ export function updateTask(state, taskId, patch = {}) {
   if ("title" in patch) {
     const v = String(patch.title ?? "").trim();
     // l'emoji automatique suit le titre ; un emoji choisi à la main est conservé
-    if (v && v !== t.title && !("emoji" in patch) && t.emoji === suggestEmoji(t.title)) t.emoji = suggestEmoji(v);
+    if (v && v !== t.title && !("emoji" in patch) && (t.emoji === suggestEmoji(t.title) || t.emoji === personalEmoji(state, t.title))) t.emoji = emojiFor(state, v);
     if (v) t.title = v;
   }
   if ("minutes" in patch) { const m = toMinutes(patch.minutes); if (m !== null) t.minutes = m; }
   if ("notes" in patch) { const n = String(patch.notes ?? "").trim().slice(0, NOTES_MAX); if (n) t.notes = n; else delete t.notes; }
-  if ("plannedStart" in patch) { const p = HHMM(patch.plannedStart); if (p) t.plannedStart = p; else delete t.plannedStart; }
+  if ("plannedStart" in patch) {
+    const p = HHMM(patch.plannedStart);
+    if (p) t.plannedStart = p; else delete t.plannedStart;
+    if (p && Number.isFinite(patch.plannedStartMs)) t.plannedStartMs = patch.plannedStartMs; else delete t.plannedStartMs; // ancrée ensuite (anchorPlanned)
+  }
   if ("durationSec" in patch) {
     const d = Number(patch.durationSec);
     if (Number.isFinite(d) && d >= 1) t.minutes = clamp(Math.round((d / 60) * 1e4) / 1e4, 1 / 60, MAX_MINUTES);
   }
-  if ("emoji" in patch) t.emoji = String(patch.emoji ?? "").trim() || suggestEmoji(t.title);
+  if ("emoji" in patch) t.emoji = String(patch.emoji ?? "").trim() || emojiFor(state, t.title);
   return s;
 }
 
@@ -897,7 +920,7 @@ function cleanRoutineItems(items) {
     const m = toMinutes(it.minutes) ?? p.minutes;
     out.push({
       title: p.title,
-      emoji: String(it.emoji ?? "").trim() || suggestEmoji(p.title),
+      emoji: migrateEmoji(String(it.emoji ?? "").trim(), p.title) || suggestEmoji(p.title),
       minutes: m !== null ? clamp(m, MIN_MINUTES, MAX_MINUTES) : DEFAULT_SETTINGS.defaultMinutes,
     });
   }
@@ -984,6 +1007,7 @@ export function updateSettings(state, patch = {}) {
   if ("warnPercent" in patch && WARN_PERCENTS.includes(Number(patch.warnPercent))) cur.warnPercent = Number(patch.warnPercent);
   if (STYLES.includes(patch.style)) cur.style = patch.style;
   if (HARMONIES.includes(patch.harmony)) cur.harmony = patch.harmony;
+  if (TINTS.includes(patch.tint)) cur.tint = patch.tint;
   return s;
 }
 
@@ -1412,7 +1436,29 @@ export function setListFinishBy(state, listId, ms) {
 // Budget d'un tronçon = temps jusqu'à la limite + temps déjà passé sur ses tâches ; chaque tâche
 // reçoit (durée prévue × facteur) − temps déjà passé. Le facteur ne bouge pas pendant que la tâche
 // en cours tourne : son temps ajusté décompte donc à vitesse normale.
-const hasDeadlines = (l) => !!l && (Number.isFinite(l.finishByMs) || l.tasks.some((t) => Number.isFinite(t.finishByMs)));
+// Heure prévue d'une tâche (rendez-vous) : contraint les tâches d'avant, comme une fin voulue posée sur la précédente.
+const rdvMs = (l, i) => (i > 0 && Number.isFinite(l.tasks[i].plannedStartMs) ? l.tasks[i].plannedStartMs : null);
+export const hasDeadlines = (l) => !!l && (Number.isFinite(l.finishByMs) || l.tasks.some((t, i) => Number.isFinite(t.finishByMs) || rdvMs(l, i) !== null));
+// Donne à chaque heure prévue (HH:MM) son instant : le jour de la liste si elle est datée, sinon le jour où elle a été posée.
+// toMs(date | null, "HH:MM") → ms, fourni par l'appelant (heure locale de l'appareil, ou fuseau de Florine côté connecteur).
+export function anchorPlanned(state, toMs) {
+  let changed = false;
+  const lists = state.lists.map((l) => {
+    let lc = false;
+    const tasks = l.tasks.map((t) => {
+      if (!t.plannedStart) return t;
+      if (!l.date && Number.isFinite(t.plannedStartMs)) return t;
+      const ms = toMs(l.date || null, t.plannedStart);
+      if (!Number.isFinite(ms) || ms === t.plannedStartMs) return t;
+      lc = true;
+      return { ...t, plannedStartMs: ms };
+    });
+    if (!lc) return l;
+    changed = true;
+    return { ...l, tasks };
+  });
+  return changed ? { ...state, lists } : state;
+}
 export function plan(state, listId, now) {
   const l = getList(state, listId);
   if (!l) return { tasks: [], segments: [] };
@@ -1421,17 +1467,23 @@ export function plan(state, listId, now) {
   const E = l.tasks.map((t) => elapsedSec(state, t.id, now));
   const rem = l.tasks.map((t, i) => (t.id === activeId ? P[i] - E[i] : Math.max(0, P[i] - E[i])));
   const n = l.tasks.length;
-  const bounds = []; // [index de fin, échéance]
+  const bounds = []; // [index de fin, échéance, vient seulement d'un rendez-vous]
   l.tasks.forEach((t, i) => {
     let d = Number.isFinite(t.finishByMs) ? t.finishByMs : null;
     if (i === n - 1 && Number.isFinite(l.finishByMs)) d = d === null ? l.finishByMs : Math.min(d, l.finishByMs);
-    if (d !== null) bounds.push([i, d]);
+    const explicit = d !== null;
+    const rdv = i + 1 < n ? rdvMs(l, i + 1) : null; // la suivante a une heure prévue : finir celle-ci avant
+    if (rdv !== null) d = d === null ? rdv : Math.min(d, rdv);
+    if (d !== null) bounds.push([i, d, !explicit]);
   });
+  // une tâche pas encore commencée ne démarre pas avant son heure prévue
+  const floor = (i) => (i < n && l.tasks[i].id !== activeId && !(E[i] > 0) && Number.isFinite(l.tasks[i].plannedStartMs) ? l.tasks[i].plannedStartMs : -Infinity);
   const adjusted = rem.slice();
   const factors = l.tasks.map(() => 1);
   const segments = [];
   let segStartIdx = 0, cursor = now;
-  for (const [endIdx, deadline] of bounds) {
+  for (const [endIdx, deadline, rdvOnly] of bounds) {
+    cursor = Math.max(cursor, floor(segStartIdx));
     const idx = [];
     for (let i = segStartIdx; i <= endIdx; i++) idx.push(i);
     const planned = idx.reduce((a, i) => a + Math.max(0, rem[i]), 0);
@@ -1451,12 +1503,13 @@ export function plan(state, listId, now) {
       }
       for (const i of free) { adjusted[i] = P[i] * factor - E[i]; factors[i] = factor; }
     }
-    segments.push({ endIndex: endIdx, deadlineAtMs: deadline, plannedSec: Math.round(planned), availableSec: Math.max(0, Math.round(avail)), factor, late: !(K > 0) });
+    segments.push({ endIndex: endIdx, deadlineAtMs: deadline, plannedSec: Math.round(planned), availableSec: Math.max(0, Math.round(avail)), factor, late: !(K > 0), ...(rdvOnly ? { rdv: true } : {}) });
     cursor += idx.reduce((a, i) => a + Math.max(0, adjusted[i]), 0) * 1000;
     segStartIdx = endIdx + 1;
   }
   let t0 = now;
   const tasks = l.tasks.map((t, i) => {
+    t0 = Math.max(t0, floor(i));
     const start = Math.round(t0);
     t0 += Math.max(0, adjusted[i]) * 1000;
     return { taskId: t.id, startAtMs: start, endAtMs: Math.round(t0), plannedSec: rem[i], adjustedSec: adjusted[i], budgetSec: P[i] * factors[i], factor: factors[i] };
@@ -1556,10 +1609,12 @@ export function luminance(hex) {
 export const contrastRatio = (a, b) => { const x = luminance(a), y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 // Fonds de référence les plus défavorables : le plus foncé des fonds clairs (pastilles, faces) et le plus clair des fonds sombres.
 const REF_LIGHT = 0.72, REF_DARK = 0.065, AA = 4.6;
-function readable(L, C, H, dark) {
+// Rétro vif : le fond clair le plus soutenu est le bureau (L 0,8 → luminance ≈ 0,5).
+const REF_LIGHT_VIVID = 0.5;
+function readable(L, C, H, dark, refLight = REF_LIGHT) {
   for (let i = 0; i < 60; i++) {
     const hex = oklchToHex(L, C, H), y = luminance(hex);
-    if (dark ? (y + 0.05) / (REF_DARK + 0.05) >= AA : (REF_LIGHT + 0.05) / (y + 0.05) >= AA) return hex;
+    if (dark ? (y + 0.05) / (REF_DARK + 0.05) >= AA : (refLight + 0.05) / (y + 0.05) >= AA) return hex;
     L = Math.min(0.99, Math.max(0.05, L + (dark ? 0.01 : -0.01)));
   }
   return oklchToHex(L, C, H);
@@ -1571,8 +1626,18 @@ function hslHue(hex) {
   const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
   return Math.round((h * 60 + 360) % 360);
 }
-function retroma(base, dark) {
-  const c = base.C < 0.04 ? 0.01 : base.C * (dark ? 0.22 : 0.32), H = base.H;
+function retroma(base, dark, vivid = false) {
+  const H = base.H;
+  if (vivid) {
+    // Vives : comme les panneaux de Retroma (bg-secondary à L 0,8 en clair), saturation × 0,45 ;
+    // en sombre, des fonds colorés profonds plutôt que presque noirs.
+    const c = base.C < 0.04 ? 0.012 : base.C * (dark ? 0.5 : 0.45);
+    const t = (L, k = 1) => oklchToHex(L, c * k, H);
+    return dark
+      ? { rPaper: t(0.29), rPrimary: t(0.23), rActive: t(0.17), rDesk: t(0.17), rFrame: t(0.4), rOutline: t(0.62), rShadow: t(0.08), rRule: t(0.36), rInk: t(0.96, 0.3), rMuted: t(0.84, 0.5) }
+      : { rPaper: t(0.965), rPrimary: t(0.8), rActive: t(0.72), rDesk: t(0.7), rFrame: t(0.7), rOutline: t(0.24), rShadow: t(0.38), rRule: t(0.74), rInk: t(0.2, 0.6), rMuted: t(0.32, 0.7) };
+  }
+  const c = base.C < 0.04 ? 0.01 : base.C * (dark ? 0.22 : 0.32);
   const t = (L, k = 1) => oklchToHex(L, c * k, H);
   return dark
     ? { rPaper: t(0.2), rPrimary: t(0.16), rActive: t(0.12), rDesk: t(0.12), rFrame: t(0.34), rOutline: t(0.58), rShadow: t(0.08), rRule: t(0.3), rInk: t(0.95, 0.3), rMuted: t(0.8, 0.5) }
@@ -1580,10 +1645,13 @@ function retroma(base, dark) {
 }
 const ROTATIONS = { analogous: [330, 30], split: [150, 210], triadic: [120, 240] };
 // Palette complète pour un accent, une harmonie et un mode (clair / sombre).
-export function palette(accent, harmony = "single", dark = false) {
+// tint "vivid" : fonds du Rétro plus colorés ; les couleurs de texte sont alors assombries pour ce fond.
+export function palette(accent, harmony = "single", dark = false, tint = "soft") {
   const base = hexToOklch(ACCENT_HEX[accent] || ACCENT_HEX[ACCENT_ALIASES[accent]] || ACCENT_HEX.green);
-  const H = base.H, gray = base.C < 0.04;
-  const C0 = gray ? 0.012 : 0.135, Cs = gray ? 0.008 : 0.05, Cp = gray ? 0.02 : 0.15, Ct = gray ? 0.004 : 0.028;
+  const H = base.H, gray = base.C < 0.04, vivid = tint === "vivid";
+  // couleurs vives (néobrutaliste) : comme les palettes de neubrutalism.com / neobrutalism.dev (L ≈ 0,70–0,88, bien saturées) ;
+  // plus profondes en sombre pour ne pas éblouir
+  const C0 = gray ? 0.012 : 0.135, Cs = gray ? 0.008 : 0.05, Cp = gray ? 0.02 : (dark ? 0.13 : 0.17), Ct = gray ? 0.004 : 0.028;
   const kind = String(harmony || "single").replace("-flip", ""), flip = /-flip$/.test(harmony || "");
   // [décalage de teinte, facteur de saturation, décalage de clarté] des deux couleurs d'appoint
   let extra = [[0, 1, 0], [0, 1, 0]];
@@ -1593,9 +1661,9 @@ export function palette(accent, harmony = "single", dark = false) {
   const tone = ([dh, kc, dl]) => {
     const h = (H + dh) % 360;
     return {
-      fg: readable((dark ? 0.8 : 0.52) + dl, C0 * kc, h, dark),
+      fg: readable((dark ? 0.8 : 0.52) + dl, C0 * kc, h, dark, vivid ? REF_LIGHT_VIVID : REF_LIGHT),
       soft: oklchToHex(dark ? 0.31 : 0.925, Cs * Math.max(kc, 0.6), h),
-      pop: oklchToHex((dark ? 0.82 : 0.86) + (h > 75 && h < 135 ? 0.07 : 0), Cp * kc, h), // jaunes et verts-jaunes : plus clairs pour rester éclatants
+      pop: oklchToHex((dark ? 0.66 : 0.76) + (h > 75 && h < 135 ? (dark ? 0.08 : 0.1) : 0), Cp * kc, h), // jaunes et verts-jaunes : plus clairs pour rester éclatants
     };
   };
   const a1 = tone([0, 1, 0]), a2 = tone(extra[0]), a3 = tone(extra[1]);
@@ -1610,6 +1678,6 @@ export function palette(accent, harmony = "single", dark = false) {
     inkT: dark ? t(0.94, 0.4) : t(0.22, 0.8), mutedT: dark ? t(0.8, 0.5) : t(0.38, 0.8),
     hue: hslHue(a1.fg), // pour les teintes hsl(var(--hue) …) des fonds
     // Rétro : les fonds et reliefs du thème de base de Retroma (oklch tiré de l'accent, chroma × 0,4 / × 0,3)
-    ...retroma(base, dark),
+    ...retroma(base, dark, vivid),
   };
 }

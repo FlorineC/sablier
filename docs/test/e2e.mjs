@@ -1503,7 +1503,7 @@ spec("A5", "sélecteur d'emoji complet : catégories, recherche, récents", asyn
   await p.click("#tsEmojiPreview");
   eq((await p.locator("#emojiRecent .emoji-opt").allTextContents())[0], "☕");
   await p.click("#tsEmojiAuto");
-  eq(await text(p, "#tsEmojiPreview"), "🧠");
+  eq(await text(p, "#tsEmojiPreview"), "📌");
   return p;
 });
 spec("S1", "sans configuration : section Compte visible, configuration collée dans l'appli", async () => {
@@ -2286,6 +2286,24 @@ spec("A15", "heure prévue : « ⏰ HH:MM » sur la carte et la carte « Mainten
   assert((await card(p, 0).textContent()).includes("⏰ 12:30"), "modifiée");
   return p;
 });
+spec("A15", "heure prévue = rendez-vous : les tâches d'avant se resserrent pour qu'il commence à l'heure", async () => {
+  const p = await open();
+  await add(p, "A 30m"); await add(p, "B 30m"); await add(p, "Kiné 20m");
+  await card(p, 1).locator("[data-action=menu]").click(); // la fiche de « Kiné »
+  await p.fill("#tsPlannedStart", "09:45");
+  await p.click("#tsSave");
+  await p.clock.runFor(1000);
+  eq(await text(p, "#taskList .task-card:nth-child(2) .task-eta"), "09:45 → 10:05", "le rendez-vous commence à son heure");
+  assert(await card(p, 0).evaluate((e) => e.classList.contains("compressed")), "la tâche d'avant est raccourcie");
+  assert(await p.locator("#taskList .planned-start").evaluate((e) => e.classList.contains("squeezed") && /raccourcies de 25 %/.test(e.title)), "le badge le signale");
+  assert(await p.locator("#listWanted").isHidden(), "ce n'est pas une heure de fin voulue de la liste");
+  // la contrainte suit la tâche : remontée en 2e position, elle ne laisse que « A » avant elle (30 min pour 45 dispo)
+  await card(p, 1).locator("[data-action=up]").click();
+  await p.clock.runFor(500);
+  eq(await text(p, "#taskList .task-card:nth-child(1) .task-eta"), "09:45 → 10:05");
+  assert(!(await p.locator("#nowCard .adj").count()), "plus rien à raccourcir");
+  return p;
+});
 spec("G6", "modifier une liste dans l'appli note l'heure de modification ; démarrer le minuteur non", async () => {
   const p = await open({ storage: seeded([{ id: "a", title: "A", minutes: 10 }, { id: "b", title: "B", minutes: 10 }]) });
   const upd = () => p.evaluate(() => JSON.parse(localStorage.getItem("sablier.v2")).lists[0].updatedAtMs ?? null);
@@ -2464,6 +2482,142 @@ spec("H5", "harmonie : trois couleurs tirées de l'accent, choisies d'un geste, 
   await p.reload(); await p.waitForSelector("#app[data-ready='1']");
   eq(await p.locator("#setHarmony [aria-pressed=true]").getAttribute("data-harmony"), "triadic", "mémorisée");
   eq(await v("--accent-2"), a2);
+  return p;
+});
+
+// Les emojis sont dessinés pour un fond clair ou sombre : sur une couleur vive de luminosité moyenne, ils se fondent.
+// Règle : chaque tuile garde un contraste ≥ 3:1 (WCAG 1.4.11) avec une couleur d'emoji moyenne (luminance 0,2 :
+// rouge, bleu, vert, gris des emojis), en clair (tuile claire) comme en sombre (tuile sombre, jamais blanche).
+spec("H5", "tuiles des emojis : lisibles dans chaque style, thème et couleur (ni vives ni éblouissantes)", async () => {
+  const p = await openPhone();
+  await add(p, "A 10m"); await add(p, "B 10m"); await add(p, "C 10m"); await add(p, "D 10m");
+  const tiles = () => p.locator("#nowCard .now-emoji, #taskList .task-card .task-emoji").evaluateAll((els) => {
+    const cv = document.createElement("canvas"); cv.width = cv.height = 1;
+    const g = cv.getContext("2d", { willReadFrequently: true });
+    const lin = (v) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    const rgba = (col) => { g.clearRect(0, 0, 1, 1); g.fillStyle = "#000"; g.fillStyle = col; g.fillRect(0, 0, 1, 1); return [...g.getImageData(0, 0, 1, 1).data]; };
+    // fond réellement vu : couleurs du dégradé et couleur de fond, posées sur le fond opaque le plus proche
+    const under = (e) => { for (let x = e.parentElement; x; x = x.parentElement) { const c = rgba(getComputedStyle(x).backgroundColor); if (c[3] === 255) return c; } return [255, 255, 255, 255]; };
+    return els.map((e) => {
+      const cs = getComputedStyle(e), base = under(e);
+      const cols = [cs.backgroundColor, ...(cs.backgroundImage.match(/(?:rgba?|oklab|oklch|lab|lch|color)\([^()]*\)/g) || [])]
+        .map(rgba).filter((c) => c[3] > 0)
+        .map((c) => { const a = c[3] / 255; return [0, 1, 2].map((k) => c[k] * a + base[k] * (1 - a)); });
+      const ys = cols.map(([r, gg, b]) => 0.2126 * lin(r) + 0.7152 * lin(gg) + 0.0722 * lin(b));
+      return { cls: e.className, ys: ys.length ? ys : [0.2126 * lin(base[0]) + 0.7152 * lin(base[1]) + 0.0722 * lin(base[2])] };
+    });
+  });
+  const ratio = (y) => (Math.max(y, 0.2) + 0.05) / (Math.min(y, 0.2) + 0.05);
+  const bad = [];
+  for (const accent of ["green", "blue", "yellow", "vermillion"]) {
+    await p.click("[data-tab=settings]");
+    await p.locator(`#setAccent [data-accent=${accent}]`).tap();
+    await p.locator("#setHarmony [data-harmony=triadic]").tap();
+    for (const [style, tint] of [["modern"], ["skeuo", "soft"], ["skeuo", "vivid"], ["brutal"], ["game"]]) for (const theme of ["light", "dark"]) {
+      await p.click("[data-tab=settings]");
+      await p.selectOption("#setStyle", style); await p.selectOption("#setTheme", theme);
+      if (tint) await p.selectOption("#setTint", tint);
+      await p.click("[data-tab=list]");
+      for (const running of [false, true]) {
+        if (running !== await p.locator("#nowCard.is-running").count() > 0) await p.click("#nowToggle");
+        for (const t of await tiles()) for (const y of t.ys) {
+          const r = ratio(y);
+          const where = `${style}${tint === "vivid" ? " vif" : ""} ${theme} ${accent}${running ? " (en cours)" : ""} ${t.cls.split(" ")[0]}`;
+          if (r < 3) bad.push(`${where} : ${r.toFixed(2)}`);
+          if (theme === "dark" && y > 0.2) bad.push(`${where} : tuile claire qui éblouit en sombre`);
+        }
+      }
+    }
+  }
+  assert(bad.length === 0, "tuiles où l'emoji se fond :\n   " + [...new Set(bad)].join("\n   "));
+  return p;
+});
+
+spec("H6", "Rétro : couleurs vives comme Retroma (fond coloré, cartes teintées par l'harmonie), lisibles, mémorisées", async () => {
+  const p = await openPhone();
+  await add(p, "A 10m"); await add(p, "B 10m"); await add(p, "C 10m");
+  // « colorimétrie » d'un fond : écart entre la plus forte et la plus faible composante sRGB, et luminosité
+  const look = (sel, prop = "backgroundColor") => p.locator(sel).first().evaluate((e, pr) => {
+    const m = getComputedStyle(e)[pr].match(/(?:rgba?|oklab|oklch|lab|lch|color)\([^()]*\)/);
+    const cv = document.createElement("canvas"); cv.width = cv.height = 1;
+    const g = cv.getContext("2d", { willReadFrequently: true }); g.fillStyle = m ? m[0] : "#fff"; g.fillRect(0, 0, 1, 1);
+    const [r, gg, b] = g.getImageData(0, 0, 1, 1).data;
+    return { sat: Math.max(r, gg, b) - Math.min(r, gg, b), lum: (r + gg + b) / 3 };
+  }, prop);
+  await p.click("[data-tab=settings]");
+  eq(await p.locator("#tintRow").isHidden(), true, "réservé au style Rétro");
+  await p.locator("#setAccent [data-accent=blue]").tap();
+  await p.locator("#setHarmony [data-harmony=triadic]").tap();
+  await p.selectOption("#setStyle", "skeuo"); await p.selectOption("#setTheme", "light");
+  eq(await p.locator("#tintRow").isVisible(), true);
+  eq(await p.inputValue("#setTint"), "soft", "douces par défaut");
+  await p.click("[data-tab=list]");
+  const soft = await look("body");
+  await p.click("[data-tab=settings]");
+  await p.selectOption("#setTint", "vivid");
+  eq(await p.evaluate(() => document.documentElement.dataset.tint), "vivid");
+  await p.click("[data-tab=list]");
+  const vivid = await look("body");
+  assert(vivid.sat >= soft.sat * 1.4 && vivid.lum < soft.lum, `fond plus coloré : ${JSON.stringify(soft)} → ${JSON.stringify(vivid)}`);
+  const cards = await p.locator("#taskList .task-card").evaluateAll((els) => els.map((e) => getComputedStyle(e).backgroundImage));
+  assert(cards.length >= 2 && cards[0] !== cards[1], "cartes teintées par l'harmonie : " + cards.slice(0, 2).join(" / "));
+  await axe(p, "rétro vif clair");
+  for (const accent of ["yellow", "violet"]) {
+    await p.click("[data-tab=settings]");
+    await p.locator(`#setAccent [data-accent=${accent}]`).tap();
+    for (const theme of ["light", "dark"]) {
+      await p.click("[data-tab=settings]"); await p.selectOption("#setTheme", theme);
+      await p.click("[data-tab=list]");
+      await axe(p, `rétro vif ${theme} ${accent}`);
+    }
+  }
+  await p.click("[data-tab=settings]");
+  await p.selectOption("#setStyle", "brutal");
+  eq(await p.locator("#tintRow").isHidden(), true);
+  eq(await p.evaluate(() => document.documentElement.dataset.tint), "soft", "sans effet hors Rétro");
+  await p.selectOption("#setStyle", "skeuo");
+  await p.reload(); await p.waitForSelector("#app[data-ready='1']");
+  eq(await p.evaluate(() => document.documentElement.dataset.tint), "vivid", "mémorisé");
+  return p;
+});
+
+spec("H7", "style Jeu : icônes dessinées à la place des emojis, partout, et lisible en clair comme en sombre", async () => {
+  const p = await openPhone();
+  await add(p, "Répondre aux emails 15m"); await add(p, "Courses 30m"); await add(p, "Faire le suivi 10m"); await add(p, "Nettoyer la cage d'Alvin 20m");
+  await p.click("[data-tab=settings]");
+  eq(await p.locator("#setStyle option[value=game]").textContent(), "Jeu");
+  await p.selectOption("#setStyle", "game"); await p.selectOption("#setTheme", "light");
+  eq(await p.evaluate(() => document.documentElement.dataset.style), "game");
+  await p.click("[data-tab=list]");
+  const gi = (sel) => p.locator(sel).evaluateAll((els) => els.map((e) => { const g = e.querySelector(".gi[data-gi] svg") && e.querySelector(".gi").dataset.gi; return g || "texte:" + e.textContent.trim(); }));
+  eq(await gi("#nowEmoji"), ["mail"]);
+  eq(await gi("#taskList .task-card .task-emoji"), ["cart", "pin", "broom"]);
+  // l'emoji choisi pilote l'icône
+  await p.locator("#taskList .task-card").first().locator("[data-action=emoji]").click();
+  await p.fill("#emojiSearch", "café");
+  await p.locator("#emojiGrid .emoji-opt", { hasText: "☕" }).first().click();
+  if (await p.locator("#tsSave").isVisible()) await p.click("#tsSave");
+  eq((await gi("#taskList .task-card .task-emoji"))[0], "coffee");
+  const font = await p.evaluate(() => getComputedStyle(document.body).fontFamily);
+  assert(/Fredoka/.test(font), "police ronde : " + font);
+  await axe(p, "jeu clair");
+  // vue maximisée, terminées
+  await p.click("#nowToggle"); await p.click("#nowFocus");
+  eq(await gi("#focusEmoji"), ["mail"]);
+  await p.keyboard.press("Escape");
+  await p.click("#nowDone");
+  await p.click("[data-tab=done]");
+  eq((await gi("#doneList .row-emoji"))[0], "mail");
+  await p.click("[data-tab=settings]");
+  await p.selectOption("#setTheme", "dark");
+  await p.click("[data-tab=list]");
+  const rim = await p.locator("#taskList .task-card .task-emoji .gi svg").first().evaluate((e) => getComputedStyle(e).filter);
+  assert(/drop-shadow/.test(rim), "liseré d'autocollant en sombre : " + rim);
+  await axe(p, "jeu sombre");
+  // retour au style moderne : les emojis reviennent
+  await p.click("[data-tab=settings]"); await p.selectOption("#setStyle", "modern"); await p.click("[data-tab=list]");
+  eq(await text(p, "#nowEmoji"), "☕");
+  eq(await p.locator("#app .gi").evaluateAll((els) => els.filter((e) => e.getClientRects().length).map((e) => e.parentElement.id || e.parentElement.className)), [], "plus aucune icône visible hors du style Jeu");
   return p;
 });
 

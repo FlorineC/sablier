@@ -10,15 +10,15 @@
   "compatibility_flags": ["global_fetch_strictly_public"],
   "kv_namespaces": [
     // ⚠️ id donné par : npx wrangler kv namespace create OAUTH_KV
-    { "binding": "OAUTH_KV", "id": "REMPLACE_PAR_L_ID_DU_KV" }
+    { "binding": "OAUTH_KV", "id": "f3bf0e00cf79490cbf936cc822a10fbb" }
   ],
   "vars": {
     // ⚠️ Mêmes valeurs que dans ta configuration Firebase (apiKey, projectId) : elles sont publiques.
-    "FIREBASE_API_KEY": "REMPLACE_PAR_TON_API_KEY",
-    "FIREBASE_PROJECT_ID": "REMPLACE_PAR_TON_PROJECT_ID",
+    "FIREBASE_API_KEY": "AIzaSyCgKoVF8yg_ilBs2YQUxff3hvw1VZZkECU",
+    "FIREBASE_PROJECT_ID": "sablier-b1422",
     // Si ta clé d'API est limitée à des sites web (référents HTTP), mets ici l'adresse de ton
     // site GitHub Pages, par ex. "https://moi.github.io/" ; sinon laisse vide.
-    "SABLIER_REFERER": "",
+    "SABLIER_REFERER": "https://florinec.github.io/",
     "TZ_NAME": "Europe/Paris"
   },
   "observability": { "enabled": true }

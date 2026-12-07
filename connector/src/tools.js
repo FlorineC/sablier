@@ -2,7 +2,7 @@
 // logique que l'appli elle-même (core.js). Chaque modification passe par store.update(), qui
 // l'applique dans une transaction Firestore.
 import * as C from "../../docs/core.js";
-import { fmtTime, fmtDateTime, nextAt, todayAt, sameLocalDay } from "./time.js";
+import { fmtTime, fmtDateTime, nextAt, todayAt, sameLocalDay, dateAt } from "./time.js";
 
 export class ToolError extends Error {}
 const WRITER = "claude-connecteur";
@@ -91,11 +91,12 @@ export function listView(state, l, now, tz) {
   const pl = C.plan(state, l.id, now);
   const rem = pl.tasks.reduce((a, x) => a + Math.max(0, x.adjustedSec), 0);
   const last = pl.tasks[pl.tasks.length - 1];
-  const seg = pl.segments[pl.segments.length - 1];
+  const wanted = pl.segments.filter((g) => !g.rdv); // fins voulues (les rendez-vous sont indiqués sur leur tâche)
+  const seg = wanted[wanted.length - 1];
   const head = [
     `Liste « ${l.name} » (id ${l.id})${l.id === state.currentListId ? " — ouverte dans l'appli" : ""} — ${listStatus(state, l)}`,
     l.tasks.length
-      ? `${plural(l.tasks.length, "tâche")} · ${C.fmtDuration(Math.round(rem / 60))} restantes · fin estimée ${fmtTime(last.endAtMs, tz)}${seg ? ` · fin voulue ${fmtTime(seg.deadlineAtMs, tz)}${pl.segments.some((g) => g.late) ? " (dépassée)" : ""}` : ""}`
+      ? `${plural(l.tasks.length, "tâche")} · ${C.fmtDuration(Math.round(rem / 60))} restantes · fin estimée ${fmtTime(last.endAtMs, tz)}${seg ? ` · fin voulue ${fmtTime(seg.deadlineAtMs, tz)}${wanted.some((g) => g.late) ? " (dépassée)" : ""}` : ""}`
       : "Liste vide.",
   ];
   const rows = [];
@@ -106,7 +107,8 @@ export function listView(state, l, now, tz) {
     const tag = isAct ? (C.isRunning(state, l.id) ? " · EN COURS" : " · EN PAUSE") : i === 0 ? " · prochaine" : "";
     const squeezed = x.factor < 0.9995;
     rows.push(`${i + 1}. ${t.emoji} ${t.title} — id ${t.id} — prévu ${C.fmtTimer(Math.round(t.minutes * 60))}${squeezed ? ` (ajusté ${timer(x.budgetSec)})` : ""}`
-      + `${el > 0 ? ` · ${C.fmtTimer(el)} passées` : ""} · reste ${timer(x.adjustedSec)} · ${fmtTime(x.startAtMs, tz)}→${fmtTime(x.endAtMs, tz)}${tag}`);
+      + `${el > 0 ? ` · ${C.fmtTimer(el)} passées` : ""} · reste ${timer(x.adjustedSec)} · ${fmtTime(x.startAtMs, tz)}→${fmtTime(x.endAtMs, tz)}${tag}`
+      + (t.plannedStart ? ` · ⏰ ${t.plannedStart}${(pl.segments.find((g) => g.endIndex === i - 1) || {}).late ? " (dépassée)" : ""}` : ""));
     const g = pl.segments.find((s) => s.endIndex === i);
     const own = Number.isFinite(t.finishByMs) || (i === l.tasks.length - 1 && Number.isFinite(l.finishByMs));
     if (g && own) {
@@ -299,7 +301,9 @@ export async function runTool(name, args = {}, store, { now = Date.now(), tz = "
     const r = await store.update(async (raw) => {
       const cur = raw ? C.normalizeState(raw) : C.createState();
       result = await op(cur);
-      return !result.state || result.state === cur ? null : C.commitStamp(cur, result.state, now, WRITER);
+      if (!result.state || result.state === cur) return null;
+      const anchored = C.anchorPlanned(result.state, (d, hhmm) => (d ? dateAt(d, hhmm, tz) : todayAt(now, hhmm, tz)));
+      return C.commitStamp(cur, anchored, now, WRITER);
     });
     const s = r.after ? C.normalizeState(r.after) : C.createState();
     const l = result.listId ? s.lists.find((x) => x.id === result.listId) : null;

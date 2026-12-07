@@ -142,8 +142,15 @@ function allIds(state) {
   for (const k of ["later", "done", "trash"]) for (const t of state[k] || []) ids.add(t.id);
   return ids;
 }
-function makeTask(spec, id) {
-  const t = { id, emoji: spec.icon || C.suggestEmoji(spec.title), title: spec.title, minutes: Math.round((spec.duration_sec / 60) * 1e4) / 1e4, spentSec: 0, createdBy: "claude" };
+// Emoji choisi par Florine dans une routine : étape citée en source, sinon même titre qu'une étape. Il passe avant l'icône proposée.
+function routineEmoji(state, spec) {
+  if (spec.source && spec.source.kind === "routine" && spec.source.ref) {
+    for (const r of state.routines) { const st = routineSteps(r).find((x) => x.id === spec.source.ref); if (st && st.icon) return st.icon; }
+  }
+  return C.personalEmoji(state, spec.title);
+}
+function makeTask(spec, id, state) {
+  const t = { id, emoji: routineEmoji(state, spec) || spec.icon || C.suggestEmoji(spec.title), title: spec.title, minutes: Math.round((spec.duration_sec / 60) * 1e4) / 1e4, spentSec: 0, createdBy: "claude" };
   if (spec.notes && spec.notes.trim()) t.notes = spec.notes.trim().slice(0, C.NOTES_MAX);
   if (spec.planned_start) t.plannedStart = spec.planned_start;
   if (spec.source) t.source = spec.source;
@@ -179,9 +186,9 @@ const TASK = {
   properties: {
     title: { type: "string", description: "120 caractères au plus." },
     duration_sec: { type: "integer", minimum: 1, maximum: MAX_DURATION, description: "Durée prévue en secondes (10 h au plus)." },
-    icon: { type: "string", description: "Emoji (facultatif : sinon choisi d'après le titre)." },
+    icon: { type: "string", description: "Emoji (facultatif : sinon choisi d'après le titre). Si le titre est celui d'une étape de routine (ou si source cite l'étape), l'emoji choisi par Florine dans la routine est utilisé à la place." },
     notes: { type: "string", description: "Facultatif, 1 000 caractères au plus, visible sous le titre dans l'appli (lien, mot de passe…). Les adresses web deviennent des liens." },
-    planned_start: { type: "string", description: "Heure prévue indicative HH:MM (rendez-vous), affichée « ⏰ HH:MM »." },
+    planned_start: { type: "string", description: "Heure prévue HH:MM (rendez-vous), affichée « ⏰ HH:MM ». C'est une contrainte : les tâches d'avant sont raccourcies au prorata pour que celle-ci commence à l'heure (jamais allongées) ; avec de la marge, elle reste à son heure et les suivantes partent de là." },
     source: {
       type: "object", description: "Origine de la tâche, renvoyée par get_history.",
       properties: { kind: { type: "string", enum: C.SOURCE_KINDS }, ref: { type: "string", description: "routine : id de l'étape ; clickup : id de tâche ClickUp ; cinepride : titre du film ; goal : nom de l'objectif ; calendar : titre de l'événement." } },
@@ -266,6 +273,7 @@ export async function runDayTool(name, a = {}, store, { now = Date.now(), tz = "
       let next = r.state;
       if (a.request_id) next = { ...(next || cur), requests: [{ id: String(a.request_id).slice(0, 100), atMs: now, result: JSON.stringify(result) }, ...cur.requests].slice(0, C.REQUESTS_MAX) };
       if (!next || next === cur) return null;
+      next = C.anchorPlanned(next, (d, hhmm) => dateAt(d || today, hhmm, tz)); // heures prévues → instants (fuseau de Florine)
       return C.commitStamp(cur, next, now, WRITER); // daté après la version lue (horloges décalées)
     });
     return result;
@@ -326,7 +334,7 @@ export async function runDayTool(name, a = {}, store, { now = Date.now(), tz = "
           let id = `t${date.replace(/-/g, "").slice(2)}${hash(`${i}|${sp.title}|${sp.duration_sec}|${a.request_id || ""}`)}`;
           for (let k = 2; taken.has(id) || out.some((x) => x.id === id); k++) id = id.replace(/~\d+$/, "") + "~" + k;
           taken.add(id);
-          out.push(makeTask(sp, id));
+          out.push(makeTask(sp, id, s));
           createdIds.push(id);
         });
         // une tâche entamée (en cours ou avec du temps passé) n'est jamais jetée en silence
@@ -400,7 +408,7 @@ export async function runDayTool(name, a = {}, store, { now = Date.now(), tz = "
           let id = `t${date.replace(/-/g, "").slice(2)}${hash(`add|${list.tasks.length}|${k}|${sp.title}|${sp.duration_sec}|${a.request_id || now}`)}`;
           for (let n = 2; taken.has(id); n++) id = id.replace(/~\d+$/, "") + "~" + n;
           taken.add(id);
-          list.tasks.splice(at + k, 0, makeTask(sp, id));
+          list.tasks.splice(at + k, 0, makeTask(sp, id, s));
           ids.push(id);
         });
         return { state: s, result: { ok: true, date, list_id: list.id, created, created_ids: ids, tasks_count: list.tasks.length } };

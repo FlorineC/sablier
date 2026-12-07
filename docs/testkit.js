@@ -33,6 +33,7 @@ export function expect(actual) {
     toBeFalsy() { if (actual) fail(`attendu une valeur fausse, obtenu ${show(actual)}`); },
     toBeNull() { if (actual !== null) fail(`attendu null, obtenu ${show(actual)}`); },
     toContain(x) { if (!actual || !actual.includes(x)) fail(`${show(actual)} ne contient pas ${show(x)}`); },
+    toBeGreaterThan(n) { if (!(actual > n)) fail(`attendu plus de ${n}, obtenu ${show(actual)}`); },
     toHaveLength(n) { if (!actual || actual.length !== n) fail(`longueur attendue ${n}, obtenue ${actual && actual.length}`); },
     not: {
       toBe(exp) { if (actual === exp) fail(`ne devait pas valoir ${show(exp)}`); },

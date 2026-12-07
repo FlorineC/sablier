@@ -770,6 +770,10 @@ ul.task-list.is-dragging > li:not(.dragging){will-change:transform}
 .task-card .quick-acts button.ok svg{color:var(--accent-3)}
 .list-picker .chip-time,#listsSheet .chip-time{color:var(--accent-2)}
 
+/* heure prévue (rendez-vous) : son état */
+.planned-start.squeezed{box-shadow:inset 0 -2px 0 var(--warn)}
+.planned-start.late{color:var(--danger)}
+
 /* ---------- réglages : couleurs et harmonies ---------- */
 .swatches{gap:8px}
 .harmonies{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
@@ -868,9 +872,16 @@ ul.task-list.is-dragging > li:not(.dragging){will-change:transform}
 :root[data-style="skeuo"] .hm-dots i{box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 0 0 2px var(--r-paper),0 1px 3px var(--sk-sh)}
 
 /* icônes d'appli : les emojis sur une tuile bombée */
-:root[data-style="skeuo"] :is(.task-card .task-emoji,.now-card .now-emoji){background:linear-gradient(180deg,color-mix(in oklab,var(--tone,var(--accent)) 10%,#ffffff),color-mix(in oklab,var(--tone,var(--accent)) 26%,var(--r-paper)));border:1px solid var(--sk-line-2);border-radius:11px;box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 1px 2px var(--sk-sh)}
-:root[data-style="skeuo"][data-theme="dark"] :is(.task-card .task-emoji,.now-card .now-emoji){background:linear-gradient(180deg,color-mix(in oklab,var(--tone,var(--accent)) 30%,var(--r-paper)),color-mix(in oklab,var(--tone,var(--accent)) 14%,var(--r-paper)))}
-@media (prefers-color-scheme: dark){:root[data-style="skeuo"]:not([data-theme="light"]) :is(.task-card .task-emoji,.now-card .now-emoji){background:linear-gradient(180deg,color-mix(in oklab,var(--tone,var(--accent)) 30%,var(--r-paper)),color-mix(in oklab,var(--tone,var(--accent)) 14%,var(--r-paper)))}}
+:root[data-style="skeuo"] :is(.task-card .task-emoji,.now-card .now-emoji){background:linear-gradient(180deg,color-mix(in oklab,var(--tone,var(--accent)) 5%,#ffffff),color-mix(in oklab,var(--tone,var(--accent)) 12%,var(--r-paper)));border:1px solid var(--sk-line-2);border-radius:11px;box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 1px 2px var(--sk-sh)}
+:root[data-style="skeuo"][data-theme="dark"] :is(.task-card .task-emoji,.now-card .now-emoji){background:linear-gradient(180deg,color-mix(in oklab,var(--tone,var(--accent)) 16%,var(--r-paper)),color-mix(in oklab,var(--tone,var(--accent)) 6%,var(--r-paper)))}
+@media (prefers-color-scheme: dark){:root[data-style="skeuo"]:not([data-theme="light"]) :is(.task-card .task-emoji,.now-card .now-emoji){background:linear-gradient(180deg,color-mix(in oklab,var(--tone,var(--accent)) 16%,var(--r-paper)),color-mix(in oklab,var(--tone,var(--accent)) 6%,var(--r-paper)))}}
+/* Rétro vif (comme Retroma) : le bureau prend la couleur de l'accent (palette « vivid »),
+   et chaque feuille la couleur de sa place dans l'harmonie */
+:root[data-style="skeuo"][data-tint="vivid"] :is(.now-card,.task-card,.row,.setting,.toast,.harmonies button,.sheet,nav.tabbar){--sk-card-top:color-mix(in oklab,var(--tone-soft,var(--accent-soft)) 55%,#ffffff);--sk-card-bot:color-mix(in oklab,var(--tone,var(--accent)) 6%,var(--tone-soft,var(--accent-soft)))}
+:root[data-style="skeuo"][data-tint="vivid"][data-theme="dark"] :is(.now-card,.task-card,.row,.setting,.toast,.harmonies button,.sheet,nav.tabbar){--sk-card-top:color-mix(in oklab,var(--tone,var(--accent)) 18%,var(--r-paper));--sk-card-bot:color-mix(in oklab,var(--tone,var(--accent)) 9%,var(--r-paper))}
+@media (prefers-color-scheme: dark){:root[data-style="skeuo"][data-tint="vivid"]:not([data-theme="light"]) :is(.now-card,.task-card,.row,.setting,.toast,.harmonies button,.sheet,nav.tabbar){--sk-card-top:color-mix(in oklab,var(--tone,var(--accent)) 18%,var(--r-paper));--sk-card-bot:color-mix(in oklab,var(--tone,var(--accent)) 9%,var(--r-paper))}}
+:root[data-style="skeuo"][data-tint="vivid"][data-theme="dark"] :is(.task-card .task-emoji,.now-card .now-emoji){background:linear-gradient(180deg,color-mix(in oklab,var(--tone,var(--accent)) 18%,var(--r-desk)),color-mix(in oklab,var(--tone,var(--accent)) 8%,var(--r-desk)))}
+@media (prefers-color-scheme: dark){:root[data-style="skeuo"][data-tint="vivid"]:not([data-theme="light"]) :is(.task-card .task-emoji,.now-card .now-emoji){background:linear-gradient(180deg,color-mix(in oklab,var(--tone,var(--accent)) 18%,var(--r-desk)),color-mix(in oklab,var(--tone,var(--accent)) 8%,var(--r-desk)))}}
 
 /* champs : creusés dans la feuille */
 :root[data-style="skeuo"] :is(.quick-add input,.field input,.sheet input[type=text],.sheet input[type=email],.sheet input[type=password],.setting select,.setting input[type=number],.time-field input,.ts-notes textarea,.dur input.task-dur,.re-dur,.dur-input,.ts-finish input,#emojiSearch,.insert-form input,.data-text){
@@ -921,7 +932,7 @@ ul.task-list.is-dragging > li:not(.dragging){will-change:transform}
    NÉOBRUTALISTE — une affiche : couleurs vives, traits noirs, autocollants
    ========================================================================= */
 :root[data-style="brutal"]{
-  --bg:color-mix(in oklab,var(--accent-pop) 16%,#fffdf5); --surface:#ffffff; --surface-2:var(--face-2); --surface-3:var(--face-3);
+  --bg:color-mix(in oklab,var(--accent-pop) 32%,#fffdf5); --surface:#ffffff; --surface-2:var(--face-2); --surface-3:var(--face-3);
   --ink:#111111; --ink-muted:#2b2b2b; --ink-faint:#3a3a3a; --border:#111111; --edge:#111111; --warn:#7a5208;
   --card-on:#111111; --tag:#111111; --note:#ffe45e; --note-late:#ff9f9f;
   --shadow:3px 3px 0 var(--edge); --shadow-lg:4px 4px 0 var(--edge); --radius:8px; --radius-sm:6px;
@@ -935,18 +946,24 @@ ul.task-list.is-dragging > li:not(.dragging){will-change:transform}
 :root[data-style="brutal"] :is(.task-card,.row,.setting,.harmonies button){background-color:var(--surface);border:2px solid var(--border) !important;box-shadow:3px 3px 0 var(--edge) !important}
 :root[data-style="brutal"] .now-card{background:var(--surface);border:2px solid var(--border) !important;border-radius:8px;box-shadow:4px 4px 0 var(--edge) !important;margin-top:26px}
 /* la tâche qui tourne : une carte de couleur vive, encre noire, en clair comme en sombre */
-:root[data-style="brutal"] .now-card.is-running{background:var(--accent-pop);--danger:#a3171c;--ink:#111111;--ink-muted:#1d1d1d;--ink-faint:#262626;--border:#111111;--edge:#111111;--surface:#ffffff;--surface-2:rgba(255,255,255,.7);--surface-3:rgba(17,17,17,.14);--warn:#6a4500;color:#111111}
+:root[data-style="brutal"] .now-card.is-running{background:var(--accent-pop);--danger:#7a1010;--ink:#111111;--ink-muted:#1d1d1d;--ink-faint:#262626;--border:#111111;--edge:#111111;--surface:#ffffff;--surface-2:rgba(255,255,255,.7);--surface-3:rgba(17,17,17,.14);--warn:#6a4500;color:#111111}
 :root[data-style="brutal"] .now-card.is-running.overtime{background:#ff9f9f}
 :root[data-style="brutal"][data-theme="dark"] .now-card.is-running{box-shadow:4px 4px 0 color-mix(in oklab,var(--accent-pop) 40%,#000) !important}
 @media (prefers-color-scheme: dark){:root[data-style="brutal"]:not([data-theme="light"]) .now-card.is-running{box-shadow:4px 4px 0 color-mix(in oklab,var(--accent-pop) 40%,#000) !important}}
 :root[data-style="brutal"] .now-card > .now-head .now-label{flex:0 1 auto}
 :root[data-style="brutal"] .now-label{background:#ffffff;color:#111111;border:2px solid #111111;border-radius:6px;padding:2px 10px;font-size:13px;letter-spacing:.01em;text-transform:none;font-weight:700}
-:root[data-style="brutal"] .now-card .now-emoji{background:#ffffff;border:2px solid #111111;border-radius:6px}
+/* tuiles des emojis : pastel en clair (comme les palettes de neubrutalism.com), sombres teintées en sombre ;
+   jamais la couleur vive elle-même, sur laquelle les emojis se fondent */
+:root[data-style="brutal"] .now-card .now-emoji{background:#ffffff;border:2px solid var(--border);border-radius:6px}
+:root[data-style="brutal"][data-theme="dark"] .now-card .now-emoji{background:color-mix(in oklab,var(--accent-pop) 18%,#111111)}
+@media (prefers-color-scheme: dark){:root[data-style="brutal"]:not([data-theme="light"]) .now-card .now-emoji{background:color-mix(in oklab,var(--accent-pop) 18%,#111111)}}
 /* créneaux : autocollants */
 :root[data-style="brutal"] .now-card .edge-label{background:#111111;color:var(--accent-pop);border:none;border-radius:6px;padding:4px 12px;font-weight:700;transform:translate(-50%,-55%) rotate(-2deg)}
 :root[data-style="brutal"] .task-card .task-eta{background:var(--tone-pop);color:#111111;border:2px solid #111111 !important;border-radius:6px;padding:2px 10px;font-weight:700;transform:translate(-50%,-50%) rotate(-1.5deg)}
 :root[data-style="brutal"] ul.task-list{gap:28px;padding-top:18px}
-:root[data-style="brutal"] .task-card .task-emoji{background:var(--tone-pop);border:2px solid #111111;border-radius:6px}
+:root[data-style="brutal"] .task-card .task-emoji{background:color-mix(in oklab,var(--tone-pop) 32%,#ffffff);border:2px solid #111111;border-radius:6px}
+:root[data-style="brutal"][data-theme="dark"] .task-card .task-emoji{background:color-mix(in oklab,var(--tone-pop) 20%,#111111);border-color:var(--tone-pop)}
+@media (prefers-color-scheme: dark){:root[data-style="brutal"]:not([data-theme="light"]) .task-card .task-emoji{background:color-mix(in oklab,var(--tone-pop) 20%,#111111);border-color:var(--tone-pop)}}
 :root[data-style="brutal"] .move-col{border-right:2px solid var(--border)}
 :root[data-style="brutal"] .task-card .quick-acts{border-top:2px solid var(--border)}
 :root[data-style="brutal"] .task-card .quick-acts button{color:var(--ink);font-weight:700}
@@ -1015,11 +1032,142 @@ ul.task-list.is-dragging > li:not(.dragging){will-change:transform}
 :root[data-style="brutal"] nav.tabbar button[aria-current="page"] svg.ic{box-sizing:content-box;padding:3px 14px;background:var(--accent-pop);color:#111111;border:2px solid #111111;border-radius:6px}
 :root[data-style="brutal"] .others-badge{border:2px solid #111111;background:var(--accent-pop);color:#111111}
 
+/* =========================================================================
+   JEU — une interface de jeu douce et ronde, dessinée pour Sablier :
+   panneaux arrondis à rebord coloré, boutons-bonbons qui s'enfoncent, pastilles,
+   fond à pois teinté par l'accent, icônes dessinées à la place des emojis (icons-jeu.js).
+   ========================================================================= */
+:root[data-style="game"]{
+  --g-edge:color-mix(in oklab,var(--accent) 42%,#1f1934); --g-card:#ffffff; --g-card-2:color-mix(in oklab,var(--accent-soft) 60%,#ffffff);
+  --g-shine:rgba(255,255,255,.8); --g-dot:color-mix(in oklab,var(--accent) 16%,transparent); --g-ink-on-pop:#141020;
+  --g-note:#fff1b8; --g-note-late:#ffd6dc;
+  --bg:color-mix(in oklab,var(--accent-soft) 78%,#ffffff); --surface:#ffffff; --surface-2:var(--g-card-2); --surface-3:var(--accent-soft);
+  --ink:var(--ink-t); --ink-muted:var(--muted-t); --ink-faint:var(--muted-t); --border:var(--g-edge);
+  --shadow:0 4px 0 var(--g-edge); --shadow-lg:0 5px 0 var(--g-edge); --radius:24px; --radius-sm:20px;
+  --font-body:'Fredoka','Manrope',system-ui,sans-serif; --font-display:'Fredoka','Manrope',system-ui,sans-serif;
+  --gi-line:#2b2340; --gi-r:#ff6b6b; --gi-o:#ffa94d; --gi-y:#ffd43b; --gi-g:#69db7c; --gi-t:#38d9a9; --gi-b:#4dabf7; --gi-l:#a5d8ff;
+  --gi-p:#b197fc; --gi-k:#faa2c1; --gi-w:#ffffff; --gi-n:#c98b5a; --gi-s:#ced4da; --gi-d:#3b3355; --gi-c:#ffe3c4; --gi-rim:none;
+}
+:root[data-style="game"][data-theme="dark"]{
+  --g-edge:#07050d; --g-card:var(--face); --g-card-2:var(--face-2); --g-shine:rgba(255,255,255,.1); --g-dot:color-mix(in oklab,var(--accent) 22%,transparent);
+  --g-note:#3a3120; --g-note-late:#45232a;
+  --bg:var(--paper-2); --surface:var(--face); --surface-2:var(--face-2); --surface-3:var(--face-3);
+  --gi-d:#4b4370; --gi-rim:drop-shadow(1.2px 0 0 #f4f0ff) drop-shadow(-1.2px 0 0 #f4f0ff) drop-shadow(0 1.2px 0 #f4f0ff) drop-shadow(0 -1.2px 0 #f4f0ff);
+}
+@media (prefers-color-scheme: dark){:root[data-style="game"]:not([data-theme="light"]){
+  --g-edge:#07050d; --g-card:var(--face); --g-card-2:var(--face-2); --g-shine:rgba(255,255,255,.1); --g-dot:color-mix(in oklab,var(--accent) 22%,transparent);
+  --g-note:#3a3120; --g-note-late:#45232a;
+  --bg:var(--paper-2); --surface:var(--face); --surface-2:var(--face-2); --surface-3:var(--face-3);
+  --gi-d:#4b4370; --gi-rim:drop-shadow(1.2px 0 0 #f4f0ff) drop-shadow(-1.2px 0 0 #f4f0ff) drop-shadow(0 1.2px 0 #f4f0ff) drop-shadow(0 -1.2px 0 #f4f0ff);
+}}
+:root[data-style="game"] body{font-weight:500;background-color:var(--bg);background-image:radial-gradient(circle,var(--g-dot) 1.7px,transparent 2.3px);background-size:22px 22px}
+:root[data-style="game"] :is(.now-title,.task-title,.focus-title,.sheet h3,.ms-time,.chip-name,.picker-name,.row-title){font-weight:600}
+:root[data-style="game"] :is(.queue-title,.view-title,.set-group,.focus-list){font-size:20px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--ink)}
+:root[data-style="game"] .sum-item.main .sum-val{font-size:38px;font-weight:600;letter-spacing:-.02em;color:var(--ink)}
+:root[data-style="game"] :is(.now-timer,.focus-timer){font-weight:600;letter-spacing:-.02em}
+
+/* panneaux : bord coloré épais, rebord en dessous, coins très ronds */
+:root[data-style="game"] .task-card{--g-tone-edge:color-mix(in oklab,var(--tone) 55%,#1f1934)}
+:root[data-style="game"][data-theme="dark"] .task-card{--g-tone-edge:color-mix(in oklab,var(--tone) 22%,#07050d)}
+@media (prefers-color-scheme: dark){:root[data-style="game"]:not([data-theme="light"]) .task-card{--g-tone-edge:color-mix(in oklab,var(--tone) 22%,#07050d)}}
+:root[data-style="game"] :is(.task-card,.row,.setting,.harmonies button){background:var(--g-card);border:3px solid var(--g-tone-edge,var(--g-edge)) !important;box-shadow:0 4px 0 var(--g-tone-edge,var(--g-edge)) !important}
+:root[data-style="game"] :is(.row,.setting){border-radius:18px}
+:root[data-style="game"] .now-card{background:linear-gradient(180deg,var(--g-card),var(--g-card-2));border:3px solid var(--g-edge) !important;border-radius:28px;box-shadow:0 6px 0 var(--g-edge) !important;margin-top:26px}
+:root[data-style="game"] .now-card.overtime{background:linear-gradient(180deg,var(--g-card),var(--danger-soft))}
+:root[data-style="game"] .move-col{border-right:2.5px solid color-mix(in oklab,var(--g-tone-edge,var(--g-edge)) 25%,transparent)}
+:root[data-style="game"] .task-card .quick-acts{border-top:2.5px solid color-mix(in oklab,var(--g-tone-edge,var(--g-edge)) 25%,transparent)}
+:root[data-style="game"] .task-card .quick-acts button{font-weight:600}
+:root[data-style="game"] ul.task-list{gap:26px;padding-top:16px}
+
+/* pastilles : état, créneaux */
+:root[data-style="game"] .now-card > .now-head .now-label{flex:0 1 auto}
+:root[data-style="game"] .now-label{background:var(--accent-2-pop);color:var(--g-ink-on-pop);border:2.5px solid var(--g-edge);border-radius:999px;padding:1px 12px;font-size:13px;letter-spacing:.01em;text-transform:none;font-weight:600;box-shadow:0 2px 0 var(--g-edge)}
+:root[data-style="game"] :is(.now-card .edge-label,.task-card .task-eta){color:var(--g-ink-on-pop);border:2.5px solid var(--g-tone-edge,var(--g-edge)) !important;border-radius:999px;padding:2px 12px;font-weight:600;box-shadow:0 3px 0 var(--g-tone-edge,var(--g-edge))}
+:root[data-style="game"] .now-card .edge-label{background:var(--accent-pop)}
+:root[data-style="game"] .task-card .task-eta{background:var(--tone-pop)}
+
+/* boutons-bonbons : reflet en haut, rebord en dessous, s'enfoncent quand on appuie */
+:root[data-style="game"] :is(.round-btn,.big-btn,.btn,.chip-btn,.chip-arrow,.list-picker,.quick-add button,.play-mini,.text-btn,.pill-btn,.seg button,.lists-options .list-chip,.insert-form .add-main,.add-deadline,.ts-actions button,.ts-move button,.now-head-acts .icon-btn,.sheet-head .icon-btn){
+  border:2.5px solid var(--g-edge) !important;box-shadow:0 3px 0 var(--g-edge),inset 0 2px 0 var(--g-shine) !important;transition:transform .07s ease,box-shadow .07s ease}
+:root[data-style="game"] :where(.round-btn:not(.accent):not(.main),.chip-btn,.chip-arrow,.list-picker,.text-btn:not(.danger),.seg button,.btn.ghost,.add-deadline,.ts-actions button:not(.danger),.ts-move button,.now-head-acts .icon-btn,.sheet-head .icon-btn,.lists-options .list-chip){
+  background:linear-gradient(180deg,var(--g-card),var(--g-card-2));color:var(--ink)}
+:root[data-style="game"] :is(.now-actions .round-btn.main,.round-btn.accent,.quick-add .add-main,.btn.primary,.big-btn,.insert-form .add-main,.segmented button[aria-pressed="true"]){
+  background:linear-gradient(180deg,color-mix(in oklab,var(--accent),#ffffff 12%),var(--accent));color:var(--accent-ink)}
+:root[data-style="game"] .quick-add .add-top{background:var(--accent-2-pop);color:var(--g-ink-on-pop)}
+:root[data-style="game"] .task-card .play-mini{background:var(--tone-pop);color:var(--g-ink-on-pop);border-color:var(--g-tone-edge,var(--g-edge)) !important;box-shadow:0 3px 0 var(--g-tone-edge,var(--g-edge)),inset 0 2px 0 rgba(255,255,255,.5) !important}
+:root[data-style="game"] .text-btn.danger{background:var(--danger-soft)}
+:root[data-style="game"] :is(.round-btn,.big-btn,.btn,.chip-btn,.chip-arrow,.list-picker,.quick-add button,.play-mini,.text-btn,.pill-btn,.seg button,.lists-options .list-chip,.insert-form .add-main,.add-deadline,.ts-actions button,.ts-move button,.now-head-acts .icon-btn,.sheet-head .icon-btn):active:not(:disabled){
+  transform:translateY(3px);box-shadow:0 0 0 var(--g-edge),inset 0 2px 0 var(--g-shine) !important}
+:root[data-style="game"] :is(.chip-btn,.chip-arrow,.list-picker,.quick-add button,.btn,.big-btn,.seg button,.lists-options .list-chip,.ts-actions button,.ts-move button,.text-btn,.add-deadline,.insert-form .add-main){border-radius:16px}
+:root[data-style="game"] .now-head-acts .icon-btn{width:38px;height:38px;margin-left:6px;border-radius:50%}
+:root[data-style="game"] .now-head-acts .icon-btn.danger{color:var(--danger)}
+:root[data-style="game"] .chip-arrow:disabled{opacity:.45}
+:root[data-style="game"] .segmented{background:var(--g-card-2);border:2.5px solid var(--g-edge);border-radius:999px;box-shadow:inset 0 2px 0 color-mix(in oklab,var(--g-edge) 15%,transparent)}
+:root[data-style="game"] .swatches button{border:2.5px solid var(--g-edge);border-radius:12px;box-shadow:0 3px 0 var(--g-edge)}
+:root[data-style="game"] .swatches button[aria-pressed="true"]{transform:translateY(3px);box-shadow:0 0 0 var(--g-edge);outline:3px solid var(--ink);outline-offset:3px}
+:root[data-style="game"] .harmonies button[aria-pressed="true"]{background:var(--accent-pop);color:var(--g-ink-on-pop)}
+:root[data-style="game"] .hm-dots i{box-shadow:0 0 0 2px var(--g-edge)}
+
+/* tuiles d'icônes : comme des cases d'inventaire */
+:root[data-style="game"] :is(.task-card .task-emoji,.now-card .now-emoji){background:linear-gradient(180deg,#ffffff,var(--tone-soft,var(--accent-soft)));border:2.5px solid var(--g-tone-edge,var(--g-edge));border-radius:14px;box-shadow:inset 0 -3px 0 color-mix(in oklab,var(--tone,var(--accent)) 16%,transparent)}
+:root[data-style="game"][data-theme="dark"] :is(.task-card .task-emoji,.now-card .now-emoji){background:linear-gradient(180deg,color-mix(in oklab,var(--tone,var(--accent)) 16%,#17122a),color-mix(in oklab,var(--tone,var(--accent)) 8%,#100c1d));border-color:color-mix(in oklab,var(--tone,var(--accent)) 50%,#07050d)}
+@media (prefers-color-scheme: dark){:root[data-style="game"]:not([data-theme="light"]) :is(.task-card .task-emoji,.now-card .now-emoji){background:linear-gradient(180deg,color-mix(in oklab,var(--tone,var(--accent)) 16%,#17122a),color-mix(in oklab,var(--tone,var(--accent)) 8%,#100c1d));border-color:color-mix(in oklab,var(--tone,var(--accent)) 50%,#07050d)}}
+:root[data-style="game"] .now-card .now-emoji{width:46px;height:46px;font-size:26px}
+:root[data-style="game"] .task-card .task-emoji{width:42px;height:42px;font-size:24px;align-self:center}
+
+/* icônes dessinées */
+.gi{display:inline-flex;align-items:center;justify-content:center;width:1.2em;height:1.2em;line-height:0;flex:0 0 auto}
+.gi svg{width:100%;height:100%;overflow:visible;filter:var(--gi-rim)}
+.gi svg *{stroke:var(--gi-line);stroke-width:2.4;stroke-linejoin:round;stroke-linecap:round}
+.gi .ln{fill:none}.gi .ns{stroke:none}.gi .hl{fill:none;stroke:#ffffff;stroke-opacity:.85;stroke-width:2.2}
+.gi .f-r{fill:var(--gi-r)}.gi .f-o{fill:var(--gi-o)}.gi .f-y{fill:var(--gi-y)}.gi .f-g{fill:var(--gi-g)}.gi .f-t{fill:var(--gi-t)}.gi .f-b{fill:var(--gi-b)}.gi .f-l{fill:var(--gi-l)}
+.gi .f-p{fill:var(--gi-p)}.gi .f-k{fill:var(--gi-k)}.gi .f-w{fill:var(--gi-w)}.gi .f-n{fill:var(--gi-n)}.gi .f-s{fill:var(--gi-s)}.gi .f-d{fill:var(--gi-d)}.gi .f-c{fill:var(--gi-c)}
+.gi.gi-inline{width:1.15em;height:1.15em;vertical-align:-.22em}
+:root[data-style="game"] .row-emoji .gi{width:28px;height:28px}
+:root[data-style="game"] .focus-emoji .gi{width:64px;height:64px}
+:root[data-style="game"] .re-emoji .gi{width:28px;height:28px}
+:root[data-style="game"] button.emoji-preview .gi{width:34px;height:34px}
+
+/* minuteur : un cadran rond posé sur un socle */
+:root[data-style="game"] :is(.clock-box,.ring-wrap):not(.digital):not(.pie){isolation:isolate}
+:root[data-style="game"] :is(.clock-box,.ring-wrap):not(.digital):not(.pie)::before{content:"";position:absolute;inset:-2%;z-index:-1;border-radius:50%;background:var(--g-card);border:3px solid var(--g-edge);box-shadow:0 4px 0 var(--g-edge)}
+:root[data-style="game"] .ring-bg{stroke:color-mix(in oklab,var(--accent) 16%,transparent)}
+:root[data-style="game"] .ring-progress{stroke-linecap:round}
+:root[data-style="game"] :is(.clock-box,.ring-wrap).digital :is(.now-timer,.focus-timer){background:var(--g-card);border:3px solid var(--g-edge);border-radius:16px;box-shadow:0 4px 0 var(--g-edge)}
+
+/* jauge de progression */
+:root[data-style="game"] .progress{height:18px;border:2.5px solid var(--g-edge);border-radius:999px;background:var(--g-card);box-shadow:inset 0 3px 0 color-mix(in oklab,var(--g-edge) 12%,transparent);padding:0;overflow:hidden}
+:root[data-style="game"] .progress .bar{border-radius:999px;background-color:var(--accent-3-pop);background-image:linear-gradient(180deg,rgba(255,255,255,.6) 0 32%,transparent 32%);box-shadow:inset -2.5px 0 0 var(--g-edge)}
+
+/* champs, interrupteurs */
+:root[data-style="game"] :is(.quick-add input,.field input,.sheet input[type=text],.sheet input[type=email],.sheet input[type=password],.setting select,.setting input[type=number],.time-field input,.ts-notes textarea,.dur input.task-dur,.re-dur,.dur-input,.ts-finish input,#emojiSearch,.insert-form input,.data-text){
+  background-color:var(--g-card);border:2.5px solid var(--g-edge) !important;border-radius:14px;box-shadow:inset 0 3px 0 color-mix(in oklab,var(--g-edge) 10%,transparent) !important}
+:root[data-style="game"] .setting input[type=checkbox]{appearance:none;-webkit-appearance:none;position:relative;width:54px;height:30px;margin:0;border-radius:999px;border:2.5px solid var(--g-edge);background:var(--g-card-2);cursor:pointer;flex:0 0 auto;box-shadow:inset 0 3px 0 color-mix(in oklab,var(--g-edge) 12%,transparent)}
+:root[data-style="game"] .setting input[type=checkbox]::after{content:"";position:absolute;top:1px;left:1px;width:23px;height:23px;box-sizing:border-box;border-radius:50%;background:#ffffff;border:2.5px solid var(--g-edge);box-shadow:inset 0 -3px 0 color-mix(in oklab,var(--g-edge) 15%,transparent);transition:transform .14s cubic-bezier(.3,1.6,.6,1)}
+:root[data-style="game"] .setting input[type=checkbox]:checked{background:var(--accent-pop)}
+:root[data-style="game"] .setting input[type=checkbox]:checked::after{transform:translateX(24px)}
+@media (prefers-reduced-motion: reduce){:root[data-style="game"] .setting input[type=checkbox]::after{transition:none}}
+
+/* fins voulues : une banderole */
+:root[data-style="game"] .milestone{background:var(--g-note);border:2.5px solid var(--g-edge) !important;border-radius:16px;box-shadow:0 3px 0 var(--g-edge) !important}
+:root[data-style="game"] .milestone.late{background:var(--g-note-late)}
+:root[data-style="game"] .insert-form{border:2.5px dashed var(--g-edge);border-radius:18px;background:var(--g-card)}
+
+/* fiches, bulle d'info, dock d'onglets flottant */
+:root[data-style="game"] .sheet{background:var(--g-card);border:3px solid var(--g-edge);border-bottom:none;border-radius:28px 28px 0 0;box-shadow:0 -4px 0 color-mix(in oklab,var(--g-edge) 30%,transparent)}
+:root[data-style="game"] .toast{border-radius:20px;border:3px solid var(--g-edge) !important;box-shadow:0 4px 0 var(--g-edge) !important}
+:root[data-style="game"] nav.tabbar{margin:0 10px 8px;border:3px solid var(--g-edge);border-radius:24px;background:var(--g-card);box-shadow:0 4px 0 var(--g-edge);padding-bottom:0}
+:root[data-style="game"] nav.tabbar button{color:var(--ink-muted);min-height:58px;font-weight:600}
+:root[data-style="game"] nav.tabbar button[aria-current="page"]{color:var(--ink)}
+:root[data-style="game"] nav.tabbar button[aria-current="page"] svg.ic{box-sizing:content-box;padding:3px 14px;border-radius:999px;background:var(--accent-pop);color:var(--g-ink-on-pop);border:2.5px solid var(--g-edge);box-shadow:0 2px 0 var(--g-edge)}
+:root[data-style="game"] .others-badge{border:2.5px solid var(--g-edge);background:var(--accent-pop);color:var(--g-ink-on-pop)}
+:root[data-style="game"] :is(.task-card,.milestone).dragging{box-shadow:0 10px 0 var(--g-edge) !important;transform:translateY(-4px)}
+
 :root[data-style] #setAccent button{background-image:var(--sw) !important}
 /* carte « En cours » : les boutons restent bien à l'intérieur du cadre, ombres comprises */
-:root:is([data-style="skeuo"],[data-style="brutal"]) .now-card{padding-bottom:16px}
-:root:is([data-style="skeuo"],[data-style="brutal"]) .now-actions{margin-top:14px;align-items:center}
-:root:is([data-style="skeuo"],[data-style="brutal"]) .now-actions .round-btn.main{margin:0;width:60px;height:60px}
+:root:is([data-style="skeuo"],[data-style="brutal"],[data-style="game"]) .now-card{padding-bottom:16px}
+:root:is([data-style="skeuo"],[data-style="brutal"],[data-style="game"]) .now-actions{margin-top:14px;align-items:center}
+:root:is([data-style="skeuo"],[data-style="brutal"],[data-style="game"]) .now-actions .round-btn.main{margin:0;width:60px;height:60px}
 :root[data-style="brutal"] .now-actions{padding-right:2px}
 /* états qui doivent rester visibles malgré l'habillage */
 :root[data-style] :is(.quick-add input,.field input,.sheet input[type=text],.sheet input[type=email],.sheet input[type=password],.setting select,.setting input[type=number],.time-field input,.ts-notes textarea,.dur input.task-dur,.re-dur,.dur-input,.ts-finish input,#emojiSearch,.insert-form input,.data-text):focus{border-color:var(--accent) !important;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 35%,transparent) !important}

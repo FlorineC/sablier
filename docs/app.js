@@ -1,5 +1,6 @@
 // Sablier — couche interface. Toute la logique métier est dans core.js (testée).
 import * as C from "./core.js";
+import { gameIconFor, gameIconSVG } from "./icons-jeu.js";
 import { setupAlarms, syncAlarms, isNative, setupOngoing, syncOngoing, batteryStatus, openBatterySettings, keepAwake, clearDelivered } from "./notify.js";
 
 const $ = (id) => document.getElementById(id);
@@ -7,7 +8,7 @@ const LS_KEY = "sablier.v2"; // même clé qu'avant : les données locales exist
 const VIEWS = ["list", "later", "done", "routines", "routine-edit", "settings", "focus"];
 const SECTIONS = { list: "viewList", later: "viewLater", done: "viewDone", routines: "viewRoutines", "routine-edit": "viewRoutineEdit", settings: "viewSettings", focus: "viewFocus" };
 const RING = 2 * Math.PI * 98;
-const EMOJI_CHOICES = ["🧠", "🎯", "📧", "📝", "💻", "🎨", "📞", "🗓️", "📖", "🎓", "🧾", "📁", "🧹", "🧺", "🍳", "🛒", "🏋️", "🧘", "☕", "🚶", "🎹", "♟️", "💄", "🐾", "📦", "🌱", "😴"];
+const EMOJI_CHOICES = ["📌", "🎯", "📧", "📝", "💻", "🎨", "📞", "🗓️", "📖", "🎓", "🧾", "📁", "🧹", "🧺", "🍳", "🛒", "🏋️", "🧘", "☕", "🚶", "🎹", "♟️", "💄", "🐾", "📦", "🌱", "😴"];
 
 // ------------------------------------------------------------ icônes vectorielles (suivent la couleur du texte)
 const ICONS = {
@@ -51,15 +52,15 @@ const paletteStyle = document.createElement("style");
 paletteStyle.id = "paletteVars";
 document.head.appendChild(paletteStyle);
 let paletteKey = "";
-function applyPalette(accent, harmony) {
-  const key = accent + "|" + harmony;
+function applyPalette(accent, harmony, tint = "soft") {
+  const key = accent + "|" + harmony + "|" + tint;
   if (key === paletteKey) return;
   paletteKey = key;
   const vars = (p) => `--hue:${p.hue};--accent:${p.accent};--accent-soft:${p.soft};--accent-ink:${p.ink};--accent-pop:${p.pop};` +
     `--accent-2:${p.accent2};--accent-2-soft:${p.soft2};--accent-2-pop:${p.pop2};--accent-3:${p.accent3};--accent-3-soft:${p.soft3};--accent-3-pop:${p.pop3};` +
     `--paper:${p.paper};--paper-2:${p.paper2};--face:${p.face};--face-2:${p.face2};--face-3:${p.face3};--line:${p.line};--rule:${p.rule};--ink-t:${p.inkT};--muted-t:${p.mutedT};` +
     `--r-paper:${p.rPaper};--r-primary:${p.rPrimary};--r-active:${p.rActive};--r-desk:${p.rDesk};--r-frame:${p.rFrame};--r-outline:${p.rOutline};--r-shadow:${p.rShadow};--r-rule:${p.rRule};--r-ink:${p.rInk};--r-muted:${p.rMuted};`;
-  const light = vars(C.palette(accent, harmony, false)), dark = vars(C.palette(accent, harmony, true));
+  const light = vars(C.palette(accent, harmony, false, tint)), dark = vars(C.palette(accent, harmony, true, tint));
   paletteStyle.textContent = `:root{${light}}:root[data-theme="dark"]{${dark}}@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){${dark}}}`;
 }
 
@@ -69,6 +70,30 @@ const plural = (n, word) => `${n} ${word}${n > 1 ? "s" : ""}`;
 const fmtSpent = (sec) => (sec < 60 ? `${sec} s` : C.fmtDuration(Math.round(sec / 60)));
 const setText = (el, txt) => { if (el.textContent !== txt) el.textContent = txt; };
 const setIcon = (el, name) => { if (el.dataset.ic !== name) { el.dataset.ic = name; el.innerHTML = icon(name); } };
+// Style Jeu : les emojis des tâches deviennent des icônes dessinées (icons-jeu.js).
+let emojiRows = null;
+const emojiRowOf = (e) => {
+  let d = null;
+  try { d = emojiData; } catch { /* base pas encore déclarée au premier rendu */ }
+  if (!emojiRows && d) emojiRows = new Map(d.map((r) => [r[0], r]));
+  return emojiRows ? emojiRows.get(e) : undefined;
+};
+const isGame = () => state.settings.style === "game";
+function gameIcon(emoji, title) {
+  const id = gameIconFor(emoji, title, emojiRowOf(emoji));
+  return { id, html: `<span class="gi" data-gi="${id}">${gameIconSVG(id)}</span>` };
+}
+const emojiHTML = (emoji, title) => (isGame() ? gameIcon(emoji, title).html : esc(emoji));
+function setEmoji(el, emoji, title) {
+  if (!isGame()) { delete el.dataset.gi; setText(el, emoji); return; }
+  const g = gameIcon(emoji, title);
+  if (el.dataset.gi !== g.id || !el.querySelector(".gi")) { el.dataset.gi = g.id; el.innerHTML = g.html; }
+}
+// « emoji titre » dans une ligne de texte
+function setEmojiText(el, prefix, emoji, title, fallback) {
+  const html = emoji === null ? esc(fallback) : `${esc(prefix)}${isGame() ? gameIcon(emoji, title).html.replace('class="gi"', 'class="gi gi-inline"') : esc(emoji)} ${esc(title)}`;
+  if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; }
+}
 const setButton = (el, name, label) => {
   const key = name + "|" + label;
   if (el.dataset.key !== key) { el.dataset.key = key; el.innerHTML = icon(name) + `<span>${esc(label)}</span>`; el.setAttribute("aria-label", label); }
@@ -118,6 +143,14 @@ window.__sablierChimes = 0;
 const cur = () => C.currentList(state);
 const listOf = (taskId) => state.lists.find((l) => l.tasks.some((t) => t.id === taskId)) || null;
 
+// "HH:MM" du jour `date` (liste datée) ou d'aujourd'hui, en heure locale de l'appareil.
+function localTimeMs(date, hhmm) {
+  const m = String(hhmm || "").match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return null;
+  if (!date) return C.timeOfDayToMs(now(), hhmm);
+  const [y, mo, d] = date.split("-").map(Number);
+  return new Date(y, mo - 1, d, +m[1], +m[2], 0, 0).getTime();
+}
 function loadLocal() {
   try { return C.normalizeState(JSON.parse(localStorage.getItem(LS_KEY))); } catch { return C.createState(); }
 }
@@ -138,6 +171,7 @@ function commit(next, opts = {}) {
     return true;
   }
   if (!opts.auto) next = markStarts(state, next);
+  next = C.anchorPlanned(next, localTimeMs); // heures prévues (rendez-vous) → instants, au jour de la liste
   state = C.commitStamp(state, next, now(), clientId); // daté après la version dont il part (horloges décalées)
   saveLocal();
   scheduleRemote();
@@ -300,9 +334,9 @@ async function authAction(kind) {
 }
 function renderAccount(user) {
   const msg = user ? user.email
-    : fbStatus === "none" ? "Synchronisation non configurée — tes données restent sur cet appareil."
-    : fbStatus === "invalid" ? "Configuration Firebase invalide (firebase-config.js). Colle-la avec « Configurer Firebase »."
-    : "Non connectée — données sur cet appareil seulement.";
+    : fbStatus === "none" ? "Synchro non configurée"
+    : fbStatus === "invalid" ? "Configuration Firebase invalide"
+    : "Non connectée";
   $("accountEmail").textContent = msg;
   $("signOut").hidden = !user;
   $("signIn").hidden = !!user || fbStatus !== "ready";
@@ -377,7 +411,7 @@ function onServerData(raw, fresh) {
 }
 function noteConflicts(names) {
   if (!names || !names.length) return;
-  showToast(`${names.map((n) => `« ${n} »`).join(", ")} : modifiée au même endroit sur un autre appareil, c'est sa version qui est gardée.`, false);
+  showToast(`${names.map((n) => `« ${n} »`).join(", ")} : version de l'autre appareil gardée`, false);
 }
 function scheduleRemote(delay = 400) {
   if (!docRef || !remoteReady) return;
@@ -489,6 +523,7 @@ document.addEventListener("visibilitychange", () => {
 const STYLE_FONTS = {
   skeuo: "https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap",
   brutal: "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap",
+  game: "https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap",
 };
 function loadStyleFonts(style) {
   const href = STYLE_FONTS[style];
@@ -503,8 +538,11 @@ function render() {
   if (view === "routine-edit" && !draft) view = "routines";
   document.documentElement.dataset.theme = state.settings.theme;
   document.documentElement.dataset.accent = state.settings.accent;
-  applyPalette(state.settings.accent, state.settings.harmony);
+  // couleurs vives : seulement pour le style Rétro
+  const tint = state.settings.style === "skeuo" ? state.settings.tint : "soft";
+  applyPalette(state.settings.accent, state.settings.harmony, tint);
   document.documentElement.dataset.style = state.settings.style;
+  document.documentElement.dataset.tint = tint;
   loadStyleFonts(state.settings.style);
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", getComputedStyle(document.body).backgroundColor);
@@ -574,7 +612,7 @@ function queueCard(t, i, n, minIdx) {
   </div>
   <div class="task-body">
     <div class="task-row">
-      <button type="button" class="task-emoji" data-action="emoji" title="Changer l'emoji" aria-label="Changer l'emoji (position ${i + 2})">${esc(t.emoji)}</button>
+      <button type="button" class="task-emoji" data-action="emoji" title="Changer l'emoji" aria-label="Changer l'emoji (position ${i + 2})">${emojiHTML(t.emoji, t.title)}</button>
       <div class="task-main">
         <input class="task-title" data-field="title" value="${esc(t.title)}" aria-label="Titre">
         <div class="task-meta">
@@ -613,7 +651,7 @@ function milestoneItem(l, carrierId, ms) {
 }
 function insertRow(t) {
   return `<li class="insert-row"><form class="insert-form" autocomplete="off">
-  <input type="text" placeholder="Insérer après « ${esc(t.title)} »… ex. Appel 10m" aria-label="Nouvelle tâche à insérer après « ${esc(t.title)} »" enterkeyhint="done">
+  <input type="text" placeholder="Insérer après « ${esc(t.title)} »" aria-label="Nouvelle tâche à insérer après « ${esc(t.title)} »" enterkeyhint="done">
   <button type="submit" class="add-main" aria-label="Insérer">${icon("plus")}</button>
   <button type="button" class="icon-btn" data-insert="close" aria-label="Fermer">${icon("x")}</button>
 </form></li>`;
@@ -690,7 +728,7 @@ function renderListDone() {
 
 function row({ id, cls, emoji, title, sub, actionsHtml }) {
   return `<div class="row ${cls}" data-id="${esc(id)}">
-  <div class="row-info"><span class="row-emoji">${esc(emoji)}</span>
+  <div class="row-info"><span class="row-emoji">${emojiHTML(emoji, title)}</span>
     <div class="row-text"><span class="row-title">${esc(title)}</span><span class="row-sub">${esc(sub)}</span></div></div>
   <div class="row-actions">${actionsHtml}</div>
 </div>`;
@@ -746,6 +784,8 @@ function renderSettings() {
   if (document.activeElement !== $("setDefault")) $("setDefault").value = s.defaultMinutes;
   $("setTheme").value = s.theme;
   $("setStyle").value = s.style;
+  $("tintRow").hidden = s.style !== "skeuo";
+  $("setTint").value = s.tint;
 }
 
 // ------------------------------------------------------------ mise à jour fréquente
@@ -792,11 +832,12 @@ function tick(fromRender) {
   setText($("listRemaining"), C.fmtDuration(Math.round(remAdj / 60)));
   const last = pl.tasks[pl.tasks.length - 1];
   setText($("listFinish"), last ? C.fmtClock(last.endAtMs) : "—:—");
-  const lastSeg = pl.segments[pl.segments.length - 1];
+  const wanted = pl.segments.filter((g) => !g.rdv); // heures de fin voulues (pas les rendez-vous)
+  const lastSeg = wanted[wanted.length - 1];
   $("listWanted").hidden = !lastSeg;
   if (lastSeg) {
     setText($("listWanted"), `voulue ${C.fmtClock(lastSeg.deadlineAtMs)}`);
-    $("listWanted").classList.toggle("late", pl.segments.some((g) => g.late));
+    $("listWanted").classList.toggle("late", wanted.some((g) => g.late));
   }
   setText($("listCount"), String(tot.count));
   setText($("listCountLbl"), tot.count > 1 ? "tâches" : "tâche");
@@ -819,7 +860,7 @@ function tick(fromRender) {
     card.classList.toggle("is-paused", isAct && !running);
     card.classList.toggle("overtime", isAct && rem < 0);
     setText($("nowLabel"), !isAct ? "Prochaine" : rem <= 0 ? "Temps écoulé" : running ? "En cours" : "En pause");
-    setText($("nowEmoji"), head.emoji);
+    setEmoji($("nowEmoji"), head.emoji, head.title);
     setText($("nowTitle"), head.title);
     const squeezed = slot && slot.factor < 0.9995;
     setText($("nowPlanned"), squeezed ? `prévu ${C.fmtDuration(head.minutes)} · ajusté ${C.fmtDuration(Math.max(0, Math.round(budget / 60)))}` : `prévu ${C.fmtDuration(head.minutes)}`);
@@ -866,6 +907,15 @@ function tick(fromRender) {
       li.querySelector(".dur").after(adj);
     } else if (!squeezed && adj) { adj.remove(); adj = null; }
     if (adj) setText(adj, C.fmtTimer(Math.max(0, C.shownSec(slot.budgetSec))));
+    // heure prévue : à l'heure, tâches d'avant raccourcies, ou dépassée
+    const ps = li.querySelector(".planned-start");
+    if (ps) {
+      const seg = pl.segments.find((g) => g.endIndex === list.tasks.indexOf(task) - 1);
+      ps.classList.toggle("late", !!seg && seg.late);
+      ps.classList.toggle("squeezed", !!seg && !seg.late && seg.factor < 0.9995);
+      const tip = !seg ? "Heure prévue" : seg.late ? "Heure prévue dépassée" : seg.factor < 0.9995 ? `Tâches d'avant raccourcies de ${Math.round((1 - seg.factor) * 100)} %` : "Heure prévue : dans les temps";
+      if (ps.title !== tip) ps.title = tip;
+    }
   });
   // jalons : prévu, disponible, écart
   document.querySelectorAll("#taskList .milestone").forEach((li) => {
@@ -893,7 +943,7 @@ function tick(fromRender) {
     chip.classList.toggle("paused", !!a && !running);
     chip.classList.toggle("overtime", !!a && rem < 0);
     setText(chip.querySelector(".chip-time"), a ? C.fmtTimer(rem) : "");
-    setText(chip.querySelector(".chip-sub"), a ? `${a.emoji} ${a.title}` : l ? `${l.tasks.length} tâche${l.tasks.length > 1 ? "s" : ""}` : "");
+    setEmojiText(chip.querySelector(".chip-sub"), "", a ? a.emoji : null, a ? a.title : "", l ? `${l.tasks.length} tâche${l.tasks.length > 1 ? "s" : ""}` : "");
   });
   const ca = C.activeTask(state, list.id), cRun = !!ca && C.isRunning(state, list.id);
   const cRem = ca ? C.effectiveRemainingSec(state, ca.id, t) : 0;
@@ -918,7 +968,7 @@ function renderFocus(list, t) {
   const budget = slot ? slot.budgetSec : act.minutes * 60;
   setText($("focusList"), list.name);
   $("focusReset").hidden = C.elapsedSec(state, act.id, t) <= 0;
-  setText($("focusEmoji"), act.emoji);
+  setEmoji($("focusEmoji"), act.emoji, act.title);
   setText($("focusTitle"), act.title);
   setNotes($("focusNotes"), act.notes);
   setText($("focusTimer"), C.fmtTimer(rem));
@@ -935,9 +985,9 @@ function renderFocus(list, t) {
   ring.style.strokeDashoffset = (RING * (1 - frac)).toFixed(2);
   $("viewFocus").classList.toggle("overtime", rem < 0);
   setButton($("focusToggle"), running ? "pause" : "play", running ? "Pause" : "Reprendre");
-  setText($("focusState"), rem <= 0 ? "Temps écoulé — ajoute du temps ou termine" : running ? "En cours…" : "En pause");
+  setText($("focusState"), rem <= 0 ? "Temps écoulé" : running ? "En cours…" : "En pause");
   const nx = C.nextTask(state, list.id);
-  setText($("focusNext"), nx ? `Ensuite : ${nx.emoji} ${nx.title}` : "Dernière tâche de la liste");
+  setEmojiText($("focusNext"), "Ensuite : ", nx ? nx.emoji : null, nx ? nx.title : "", "Dernière tâche de la liste");
   $("focusSkip").disabled = list.tasks.length < 2;
 }
 
@@ -1158,14 +1208,14 @@ $("nowFocus").addEventListener("click", () => {
   go("focus");
 });
 // Sous une heure limite, on règle le temps AFFICHÉ (ajusté) ; les autres tâches du tronçon s'adaptent.
-function hasDeadline(l) { return Number.isFinite(l.finishByMs) || l.tasks.some((x) => Number.isFinite(x.finishByMs)); }
+const hasDeadline = (l) => C.hasDeadlines(l);
 function setShown(sec) {
   const l = cur();
   const r = C.setShownRemaining(state, l.id, sec, now());
   commit(r.state);
   if (r.capped) {
     const seg = C.plan(state, l.id, now()).segments[0];
-    showToast(`Pas plus avant la fin voulue${seg ? " de " + C.fmtClock(seg.deadlineAtMs) : ""} : les tâches suivantes du tronçon n'ont plus de temps`, false);
+    showToast(`Plus de temps avant la fin voulue${seg ? " de " + C.fmtClock(seg.deadlineAtMs) : ""}`, false);
   }
 }
 function adjustShown(deltaMin) {
@@ -1254,7 +1304,7 @@ function setupTimerEdit(displayId, wrapId, inputId, areaId) {
     disp.hidden = false;
     if (!apply || v === initial) return;
     const sec = C.parseClock(v);
-    if (sec === null) { showToast("Temps non reconnu — exemples : 20, 19:30", false); return; }
+    if (sec === null) { showToast("Temps non reconnu", false); return; }
     setShown(sec);
   };
   disp.addEventListener("click", open);
@@ -1508,7 +1558,7 @@ function setSheetEmoji(e) {
     return;
   }
   sheetEmoji = e;
-  $("tsEmojiPreview").textContent = e;
+  setEmoji($("tsEmojiPreview"), e, $("tsTitle").value);
   document.querySelectorAll("#taskSheet .emoji-opt").forEach((b) => b.classList.toggle("sel", b.dataset.emoji === e));
 }
 $("emojiCats").addEventListener("click", (e) => {
@@ -1540,7 +1590,7 @@ function openTaskSheet(id, { emoji = false } = {}) {
   $("tsNotes").value = t.notes || "";
   $("tsPlannedStart").value = t.plannedStart || "";
   sheetEmoji = t.emoji;
-  $("tsEmojiPreview").textContent = t.emoji;
+  setEmoji($("tsEmojiPreview"), t.emoji, t.title);
   $("emojiSearch").value = "";
   const found = emojiData && emojiData.find((r) => r[0] === t.emoji);
   if (found) emojiGroup = found[3];
@@ -1554,7 +1604,7 @@ function openTaskSheet(id, { emoji = false } = {}) {
   $("tsMove").innerHTML = others.length ? `<span>Déplacer vers</span>` + others.map((x) => `<button data-ts="move" data-list="${esc(x.id)}">${esc(x.name)}</button>`).join("") : "";
   openSheet("taskSheet");
 }
-$("tsEmojiAuto").addEventListener("click", () => setSheetEmoji(C.suggestEmoji(pickerStep !== null && draft ? draft.items[pickerStep].title : $("tsTitle").value)));
+$("tsEmojiAuto").addEventListener("click", () => setSheetEmoji(pickerStep !== null && draft ? C.suggestEmoji(draft.items[pickerStep].title) : C.emojiFor(state, $("tsTitle").value)));
 $("emojiSheetClose").addEventListener("click", closeSheets);
 $("nowEmoji").addEventListener("click", () => { const h = cur().tasks[0]; if (h) openTaskSheet(h.id, { emoji: true }); });
 $("tsClose").addEventListener("click", closeSheets);
@@ -1642,7 +1692,7 @@ $("setOngoing").addEventListener("change", (e) => {
 async function renderBattery() {
   if (!isNative()) return;
   const st = await batteryStatus();
-  $("batteryState").textContent = !st ? "" : st.unrestricted ? "Non restreinte : la synchro continue aussi en veille ✓" : "Restreinte : en veille prolongée, la synchro peut prendre du retard";
+  $("batteryState").textContent = !st ? "" : st.unrestricted ? "Non restreinte" : "Restreinte : synchro ralentie en veille";
   $("batteryBtn").hidden = !st || st.unrestricted;
 }
 $("batteryBtn").addEventListener("click", () => { openBatterySettings(); setTimeout(renderBattery, 1500); });
@@ -1793,7 +1843,7 @@ function renderEditorItems() {
   const n = draft.items.length;
   $("reItems").innerHTML = draft.items.map((it, i) => `<li class="re-item" data-i="${i}">
   <span class="re-num">${i + 1}</span>
-  <button type="button" class="re-emoji" data-action="emoji" aria-label="Changer l'emoji de l'étape" title="Changer l'emoji">${esc(it.emoji || "🧠")}</button>
+  <button type="button" class="re-emoji" data-action="emoji" aria-label="Changer l'emoji de l'étape" title="Changer l'emoji">${emojiHTML(it.emoji || C.DEFAULT_EMOJI, it.title)}</button>
   <input class="re-title" data-f="title" value="${esc(it.title)}" aria-label="Titre de l'étape">
   <input class="re-dur" data-f="dur" type="text" inputmode="decimal" autocomplete="off" value="${C.fmtTimer(Math.round((parseInt(it.minutes, 10) || 1) * 60))}" aria-label="Durée de l'étape (mm:ss, ou hh:mm:ss)">
   <span class="re-tools">
@@ -1812,7 +1862,7 @@ $("reItems").addEventListener("input", (e) => {
     // l'emoji automatique suit le titre ; un emoji choisi à la main est conservé
     if (!it.emoji || it.emoji === C.suggestEmoji(it.title)) {
       it.emoji = C.suggestEmoji(e.target.value);
-      li.querySelector(".re-emoji").textContent = it.emoji;
+      li.querySelector(".re-emoji").innerHTML = emojiHTML(it.emoji, e.target.value);
     }
   }
   if (f === "dur") {
@@ -1879,6 +1929,7 @@ $("setAuto").addEventListener("change", (e) => commit(C.updateSettings(state, { 
 $("setDefault").addEventListener("change", (e) => { if (!commit(C.updateSettings(state, { defaultMinutes: e.target.value }))) e.target.value = state.settings.defaultMinutes; });
 $("setTheme").addEventListener("change", (e) => commit(C.updateSettings(state, { theme: e.target.value })));
 $("setStyle").addEventListener("change", (e) => commit(C.updateSettings(state, { style: e.target.value })));
+$("setTint").addEventListener("change", (e) => commit(C.updateSettings(state, { tint: e.target.value })));
 $("testSound").addEventListener("click", () => { unlockAudio(); playSound(state.settings.soundType); });
 $("setSoundType").addEventListener("change", (e) => { unlockAudio(); commit(C.updateSettings(state, { soundType: e.target.value })); playSound(state.settings.soundType); });
 
@@ -1943,7 +1994,7 @@ function openDeadline(carrier) {
   }
   dlCarrier = carrier;
   const after = carrier && carrier !== "new" ? l.tasks.find((x) => x.id === carrier) : l.tasks[l.tasks.length - 1];
-  $("dlNote").textContent = `Les tâches jusqu'à « ${after.title} » sont raccourcies au prorata si le temps prévu dépasse cette heure. Les durées prévues ne changent pas.`;
+  $("dlNote").textContent = `Après « ${after.title} »`;
   $("dlTime").value = C.fmtClock(ms);
   $("dlRemove").hidden = carrier === "new";
   openSheet("deadlineSheet");
@@ -2130,8 +2181,8 @@ function openData(mode) {
   const exp = mode === "export";
   $("dataTitle").textContent = exp ? "Exporter mes données" : "Importer des données";
   $("dataHelp").textContent = exp
-    ? "Copie ce texte et colle-le dans « Importer » de l'autre version de Sablier."
-    : "Colle ici le texte copié depuis « Exporter ». Il remplacera toutes les données de cet appareil.";
+    ? "Copie ce texte."
+    : "Colle une sauvegarde : elle remplace les données de cet appareil.";
   $("dataText").value = exp ? JSON.stringify(state, null, 1) : "";
   $("dataText").readOnly = exp;
   $("dataCopy").hidden = !exp;

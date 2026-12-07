@@ -152,8 +152,10 @@ export async function idTokenFor(cfg, props, fetchImpl = fetch, now = Date.now()
 export const _clearTokenCache = () => tokenCache.clear();
 
 // ---------------------------------------------------------------- document de l'utilisatrice
-// store.read() → état brut (ou null) ; store.update(fn) applique fn(état) dans une transaction
-// Firestore (relancée si quelqu'un a écrit entre-temps) et renvoie { before, after }.
+// store.read() → état brut (ou null) ; store.update(fn) applique fn(état) et renvoie { before, after, changed }.
+// Écriture « optimiste », comme le SDK Firebase lui-même : on lit le document (avec son heure de mise à jour),
+// puis on n'écrit que s'il n'a pas changé entre-temps (précondition updateTime / exists) ; sinon on recommence.
+// (Les transactions serveur — beginTransaction — sont refusées avec un compte utilisateur : 403.)
 export function firestoreStore(cfg, uid, getToken, fetchImpl = fetch) {
   const dbPath = `projects/${cfg.projectId}/databases/(default)`;
   const docName = `${dbPath}/documents/users/${uid}`;
@@ -168,34 +170,28 @@ export function firestoreStore(cfg, uid, getToken, fetchImpl = fetch) {
     const data = await r.json().catch(() => ({}));
     return { ok: r.ok, status: r.status, data };
   };
-  const getDoc = async (transaction) => {
-    const q = transaction ? `?transaction=${encodeURIComponent(transaction)}` : "";
-    const r = await call("GET", `${docName}${q}`);
-    if (r.status === 404) return null;
+  const getDoc = async () => {
+    const r = await call("GET", docName);
+    if (r.status === 404) return { data: null, updateTime: null };
     if (!r.ok) throw new FirebaseError("READ", r.status === 403 ? "Accès refusé par les règles Firestore." : `Lecture impossible (${r.status}).`);
-    return fromFields(r.data.fields || {});
+    return { data: fromFields(r.data.fields || {}), updateTime: r.data.updateTime || null };
   };
+  const conflict = (c) => [400, 404, 409].includes(c.status) && /FAILED_PRECONDITION|ALREADY_EXISTS|NOT_FOUND|ABORTED/.test(JSON.stringify(c.data));
   return {
-    read: () => getDoc(null),
+    read: async () => (await getDoc()).data,
     async update(fn) {
-      for (let attempt = 0; attempt < 4; attempt++) {
-        const b = await call("POST", `${dbPath}/documents:beginTransaction`, { options: { readWrite: {} } });
-        if (!b.ok) throw new FirebaseError("TX", `Transaction impossible (${b.status}).`);
-        const tx = b.data.transaction;
-        const before = await getDoc(tx);
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const { data: before, updateTime } = await getDoc();
         const after = await fn(before);
-        if (!after || after === before) {
-          await call("POST", `${dbPath}/documents:rollback`, { transaction: tx });
-          return { before, after: before, changed: false };
-        }
+        if (!after || after === before) return { before, after: before, changed: false };
         const c = await call("POST", `${dbPath}/documents:commit`, {
-          writes: [{ update: { name: docName, fields: toFields(after) } }],
-          transaction: tx,
+          writes: [{ update: { name: docName, fields: toFields(after) }, currentDocument: updateTime ? { updateTime } : { exists: false } }],
         });
         if (c.ok) return { before, after, changed: true };
-        if (c.status !== 409 && !/ABORTED/.test(JSON.stringify(c.data))) {
+        if (!conflict(c)) {
           throw new FirebaseError("WRITE", c.status === 403 ? "Écriture refusée par les règles Firestore." : `Écriture impossible (${c.status}).`);
         }
+        // modifié ailleurs entre la lecture et l'écriture : on relit et on recommence
       }
       throw new FirebaseError("BUSY", "Trop de modifications simultanées : réessaie.");
     },

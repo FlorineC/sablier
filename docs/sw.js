@@ -1,6 +1,6 @@
 // Service worker : l'appli s'ouvre hors ligne ; en ligne, on prend toujours la version la plus récente.
-const CACHE = "sablier-v21";
-const ASSETS = ["./", "index.html", "app.css", "app.js", "core.js", "notify.js", "firebase-config.js", "vendor/firebase.js",
+const CACHE = "sablier-v23";
+const ASSETS = ["./", "index.html", "app.css", "app.js", "core.js", "icons-jeu.js", "notify.js", "firebase-config.js", "vendor/firebase.js",
   "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", (e) => {
