@@ -1746,14 +1746,15 @@ spec("T4", "le temps ajusté décompte, ±5 et la saisie font s'adapter les autr
   eq(await text(p, "#nowTimer"), "19:00");
   await p.click("#nowPlus5");
   eq(await text(p, "#nowTimer"), "24:00");
-  eq(await adjOf(p, 0), "15:00", "B absorbe");
+  eq(await adjOf(p, 0), "14:59", "B absorbe : il reste 38:59 jusqu'à 9:40, moins les 24:00 de A");
   await p.click("#nowTimer"); await p.fill("#nowTimerInput", "10"); await p.press("#nowTimerInput", "Enter");
   eq(await text(p, "#nowTimer"), "10:00");
-  eq(await adjOf(p, 0), "29:00");
+  eq(await adjOf(p, 0), "28:59");
   // modifier la durée prévue de B dans la file
   await card(p, 0).locator(".task-dur").fill("90");
   await card(p, 0).locator(".task-dur").press("Enter");
-  assert((await text(p, "#nowTimer")) < "10:00", "A raccourcie à son tour : " + await text(p, "#nowTimer"));
+  eq(await text(p, "#nowTimer"), "10:00", "A garde le temps réglé à la main");
+  eq(await adjOf(p, 0), "28:59", "B prend tout le reste jusqu'à 9:40");
   eq(await text(p, "#listFinish"), "09:40");
   // fin ajustée atteinte : signal
   const left = await text(p, "#nowTimer");

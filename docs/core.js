@@ -117,6 +117,7 @@ function copyTaskExtras(t, raw) {
     if (src.ref !== undefined && src.ref !== null && String(src.ref).trim()) t.source.ref = String(src.ref).trim().slice(0, 200);
   }
   if (raw.createdBy === "claude" || raw.createdBy === "florine") t.createdBy = raw.createdBy;
+  if (raw.fixed === true) t.fixed = true; // temps réglé à la main sous une heure limite : pas raccourci au prorata
 }
 const isDate = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
@@ -483,7 +484,7 @@ export function updateTask(state, taskId, patch = {}) {
     if (v && v !== t.title && !("emoji" in patch) && (t.emoji === suggestEmoji(t.title) || t.emoji === personalEmoji(state, t.title))) t.emoji = emojiFor(state, v);
     if (v) t.title = v;
   }
-  if ("minutes" in patch) { const m = toMinutes(patch.minutes); if (m !== null) t.minutes = m; }
+  if ("minutes" in patch) { const m = toMinutes(patch.minutes); if (m !== null) { t.minutes = m; delete t.fixed; } }
   if ("notes" in patch) { const n = String(patch.notes ?? "").trim().slice(0, NOTES_MAX); if (n) t.notes = n; else delete t.notes; }
   if ("plannedStart" in patch) {
     const p = HHMM(patch.plannedStart);
@@ -492,7 +493,7 @@ export function updateTask(state, taskId, patch = {}) {
   }
   if ("durationSec" in patch) {
     const d = Number(patch.durationSec);
-    if (Number.isFinite(d) && d >= 1) t.minutes = clamp(Math.round((d / 60) * 1e4) / 1e4, 1 / 60, MAX_MINUTES);
+    if (Number.isFinite(d) && d >= 1) { t.minutes = clamp(Math.round((d / 60) * 1e4) / 1e4, 1 / 60, MAX_MINUTES); delete t.fixed; }
   }
   if ("emoji" in patch) t.emoji = String(patch.emoji ?? "").trim() || emojiFor(state, t.title);
   return s;
@@ -1488,12 +1489,14 @@ export function plan(state, listId, now) {
     for (let i = segStartIdx; i <= endIdx; i++) idx.push(i);
     const planned = idx.reduce((a, i) => a + Math.max(0, rem[i]), 0);
     const avail = (deadline - cursor) / 1000;
-    let K = avail + idx.reduce((a, i) => a + E[i], 0);
+    // une tâche dont on a réglé le temps à la main garde ce temps ; les autres se partagent le reste
+    const fixedIdx = idx.filter((i) => l.tasks[i].fixed === true);
+    let K = avail + idx.reduce((a, i) => a + (l.tasks[i].fixed === true ? -Math.max(0, rem[i]) : E[i]), 0);
     let factor = 1;
     if (K > 0 && avail < planned) {
       // répartition au prorata ; une tâche qui a déjà consommé plus que sa part ne reçoit plus rien
       // (la tâche en cours reste affichée en dépassement) et le temps restant va aux autres
-      let free = idx.slice();
+      let free = idx.filter((i) => !fixedIdx.includes(i));
       for (let guard = 0; guard < 100; guard++) {
         const Pf = free.reduce((a, i) => a + P[i], 0);
         factor = Pf > 0 ? Math.min(1, K / Pf) : 1;
@@ -1537,21 +1540,24 @@ export function setShownRemaining(state, listId, sec, now) {
   const r = Number(sec);
   if (!l || !l.tasks.length || sec === null || !Number.isFinite(r) || r < 1) return { state, capped: false };
   if (!hasDeadlines(l)) return { state: setRemainingSec(state, listId, r, now), capped: false };
+  // Sous une heure limite : la tâche garde exactement le temps demandé (prévu = passé + demandé, jamais
+  // gonflé) et n'est plus raccourcie au prorata ; les autres tâches du tronçon se partagent le reste.
+  // Si le temps demandé dépasse ce qui reste jusqu'à l'heure limite, il est limité à ce reste.
   const s = clone(state);
   const list = getList(s, listId);
   const t = list.active ? list.tasks.find((x) => x.id === list.active.taskId) : list.tasks[0];
   if (listRunning(list)) { accumulate(list, now); list.active.startedAtMs = now; }
   list.alertedTaskId = null;
-  const shownWith = (m) => { t.minutes = m; return plan(s, listId, now).tasks.find((x) => x.taskId === t.id).adjustedSec; };
-  let lo = 1 / 60, hi = MAX_MINUTES;
-  const max = shownWith(hi);
-  const target = Math.min(r, max) - 0.5; // affiché arrondi au-dessus : vise juste en dessous
-  for (let k = 0; k < 60; k++) {
-    const mid = (lo + hi) / 2;
-    if (shownWith(mid) < target) lo = mid; else hi = mid;
-  }
-  t.minutes = clamp(Math.round(hi * 1e4) / 1e4, 1 / 60, MAX_MINUTES);
-  return { state: s, capped: r > max + 1 };
+  const E = elapsedSec(s, t.id, now);
+  const i = list.tasks.indexOf(t);
+  const before = plan(s, listId, now);
+  const seg = before.segments.find((g) => g.endIndex >= i); // tronçons dans l'ordre : le premier qui contient la tâche
+  const start = before.tasks[i].startAtMs;
+  const room = seg && seg.deadlineAtMs > start ? (seg.deadlineAtMs - start) / 1000 : Infinity;
+  const want = Math.min(r, room);
+  t.minutes = clamp(Math.round(((E + want) / 60) * 1e4) / 1e4, 1 / 60, MAX_MINUTES);
+  t.fixed = true;
+  return { state: s, capped: r > room + 1 };
 }
 
 // Déplace une heure limite : de la tâche `fromTaskId` (null = fin de liste) vers la tâche `toTaskId`.

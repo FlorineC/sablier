@@ -1052,6 +1052,38 @@ spec("T4", "régler le temps affiché de la tâche en cours : les autres absorbe
   const plain = withTasks({ title: "A", minutes: 30 });
   expect(tasks(C.setShownRemaining(plain, L(plain), 600, NOW).state)[0].minutes).toBe(10);
 });
+spec("T4", "régler le temps sous une heure limite : la durée prévue n'est jamais gonflée (plus de 9:59:36)", () => {
+  let s = withTasks({ title: "A", minutes: 30 }, { title: "B", minutes: 30 }, { title: "C", minutes: 20 });
+  s = C.setTaskFinishBy(s, tid(s, 1), at(14, 40));
+  s = C.startTask(s, L(s), null, NOW);
+  // 105 min demandées pour 40 dispo : limité à 40, et le prévu reste raisonnable
+  let r = C.setShownRemaining(s, L(s), 105 * 60, NOW);
+  expect(r.capped).toBe(true);
+  expect(C.effectiveRemainingSec(r.state, tid(r.state, 0), NOW)).toBe(40 * 60);
+  expect(Math.round(tasks(r.state)[0].minutes * 60)).toBe(40 * 60);
+  // on redescend à 10 min : 10 min affichées, B récupère le reste jusqu'à 14:40
+  r = C.setShownRemaining(r.state, L(r.state), 10 * 60, NOW + min(1));
+  expect(r.capped).toBe(false);
+  expect(C.effectiveRemainingSec(r.state, tid(r.state, 0), NOW + min(1))).toBe(600);
+  expect(Math.round(tasks(r.state)[0].minutes * 60)).toBe(11 * 60);
+  const p = C.plan(r.state, L(r.state), NOW + min(1));
+  expect([Math.round(p.tasks[1].adjustedSec / 60), C.fmtClock(p.tasks[1].endAtMs)]).toEqual([29, "14:40"]);
+  // le temps passe, l'heure limite aussi : l'estimation suit le minuteur, elle ne bondit jamais
+  for (const t of [NOW + min(5), at(14, 30), at(14, 45)]) expect(C.effectiveRemainingSec(r.state, tid(r.state, 0), t) <= 600).toBe(true);
+  // durée prévue changée à la main dans la carte : la tâche redevient « au prorata »
+  const u = C.updateTask(r.state, tid(r.state, 0), { minutes: 50 });
+  expect(tasks(u)[0].fixed).toBe(undefined);
+  // pareil avant un rendez-vous, et avec une tâche qui a déjà beaucoup tourné
+  let q = withTasks({ title: "A", minutes: 2 }, { title: "B", minutes: 30 }, { title: "C", minutes: 20 });
+  q = C.startTask(q, L(q), null, NOW - min(255));
+  q = C.updateTask(q, tid(q, 2), { plannedStart: "15:00" });
+  q = C.anchorPlanned(q, (d, hhmm) => C.timeOfDayToMs(NOW, hhmm));
+  for (const [want, shown] of [[105, 60], [100, 60], [30, 30], [5, 5]]) {
+    q = C.setShownRemaining(q, L(q), want * 60, NOW).state;
+    expect([want, C.effectiveRemainingSec(q, tid(q, 0), NOW)]).toEqual([want, shown * 60]);
+    expect([want, Math.round(tasks(q)[0].minutes)]).toEqual([want, 255 + shown]);
+  }
+});
 spec("T4", "heure dépassée : plus de raccourci (durées prévues), signalée en retard", () => {
   let s = withTasks({ title: "A", minutes: 30 }, { title: "B", minutes: 30 });
   s = C.setTaskFinishBy(s, tid(s, 1), at(13, 0));
