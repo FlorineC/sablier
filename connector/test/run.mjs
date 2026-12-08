@@ -550,6 +550,17 @@ test("dépôt : aucun texte en forme de clé Google (alerte « secret » de GitH
   assert.deepEqual(hits, []);
 });
 
+// `npm ci` (utilisé par maj.cmd) refuse un package-lock.json qui ne correspond pas à package.json.
+test("dépôt : chaque package-lock.json correspond à son package.json (npm ci possible)", () => {
+  for (const dir of ["../../", "../"]) {
+    const pkg = JSON.parse(fs.readFileSync(new URL(dir + "package.json", import.meta.url), "utf8"));
+    const lock = JSON.parse(fs.readFileSync(new URL(dir + "package-lock.json", import.meta.url), "utf8"));
+    const root = lock.packages[""] || {};
+    for (const k of ["dependencies", "devDependencies"]) assert.deepEqual(root[k] || {}, pkg[k] || {}, `${dir}package-lock.json, ${k}`);
+    for (const name of [...Object.keys(pkg.dependencies || {}), ...Object.keys(pkg.devDependencies || {})]) assert.ok(lock.packages["node_modules/" + name], `${dir}package-lock.json : ${name} absent`);
+  }
+});
+
 let failed = 0;
 for (const t of tests) {
   try { await t.fn(); console.log("✓", t.name); }

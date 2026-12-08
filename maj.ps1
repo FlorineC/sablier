@@ -42,6 +42,22 @@ function Lancer([string]$dossier, [string]$exe, [string[]]$arguments) {
   } finally { Pop-Location }
 }
 
+# Dépendances npm : « npm ci » (rapide, exactement le package-lock.json) ; s'il refuse, « npm install ».
+function Installer([string]$dossier) {
+  Info "> npm ci"
+  if ($Simulation) { return }
+  Push-Location $dossier
+  $ErrorActionPreference = "Continue"
+  try {
+    & npm.cmd ci --no-audit --no-fund
+    if ($LASTEXITCODE -ne 0) {
+      Write-Host "   npm ci a refusé (package-lock.json pas à jour ?) : j'essaie npm install." -ForegroundColor Yellow
+      & npm.cmd install --no-audit --no-fund
+      if ($LASTEXITCODE -ne 0) { Stop-Maj "npm install a échoué dans $dossier (code $LASTEXITCODE)." }
+    }
+  } finally { Pop-Location }
+}
+
 if (-not (Test-Path (Join-Path $repo ".git"))) { Stop-Maj "maj.ps1 doit être à la racine du dépôt Sablier (dossier .git introuvable)." }
 if ($Simulation) { Write-Host "SIMULATION : rien ne sera modifié." -ForegroundColor Yellow }
 
@@ -86,7 +102,7 @@ if ($LASTEXITCODE -ge 8) { Remove-Item $tmp -Recurse -Force; Stop-Maj "la copie 
 Remove-Item $tmp -Recurse -Force
 
 # ---------------------------------------------------------------- 3. tests
-$npm = "npm.cmd"; $npx = "npx.cmd"
+$npx = "npx.cmd"
 if (-not $SansTests) {
   Etape "Tests"
   Lancer $repo "node" @("docs/test/run-unit.mjs")
@@ -113,7 +129,7 @@ if (-not $SansPush) {
 # ---------------------------------------------------------------- 5. Android
 if (-not $SansAndroid) {
   Etape "Android"
-  Lancer $repo $npm @("ci", "--no-audit", "--no-fund")
+  Installer $repo
   Lancer $repo $npx @("cap", "sync", "android")
   # Java : celui d'Android Studio (JDK 21 pour Capacitor 8), sinon un JDK 21 de ~\.jdks
   $javas = @(
@@ -151,7 +167,7 @@ if (-not $SansConnecteur) {
   $conf = Join-Path $conn "wrangler.jsonc"
   if (-not (Test-Path $conf)) { Stop-Maj "connector\wrangler.jsonc introuvable : remets ta copie, puis relance avec -SansAndroid -SansPush." }
   if (Select-String -Path $conf -Pattern "REMPLACE_PAR" -Quiet) { Stop-Maj "connector\wrangler.jsonc contient encore des valeurs d'exemple (REMPLACE_PAR…) : remets ta copie." }
-  Lancer $conn $npm @("ci", "--no-audit", "--no-fund")
+  Installer $conn
   if (-not $SansTests) { Lancer $conn "node" @("test/run.mjs") }
   Lancer $conn $npx @("wrangler", "deploy")
   Info "Vérifie <adresse du connecteur>/verification si besoin."
