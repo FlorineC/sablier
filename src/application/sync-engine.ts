@@ -376,11 +376,14 @@ export class SyncEngine {
     let result: Decision | null = null;
     // le serveur a-t-il été lu (l'écriture a pu avoir lieu) ? l'envoi a-t-il été abandonné ?
     let reached = false, abandoned = false;
+    const startedAt = this.clock.now();
+    let readAfterMs = 0;
     try {
       result = await this.withTimeout(
         remote.transact((raw) => {
           // abandonné (délai dépassé) : ne plus rien écrire, pour qu'un envoi oublié ne puisse pas arriver plus tard
           if (abandoned) return { state: sent, write: false };
+          if (!reached) readAfterMs = this.clock.now() - startedAt;
           reached = true;
           conflicts = [];
           const server = raw ? normalizeState(raw) : null;
@@ -399,7 +402,11 @@ export class SyncEngine {
       if (remote === this.remote) {
         this.fresh = false;
         const code = (e as { code?: string })?.code;
-        this.host.showStatus(code === "invalid_argument" ? "lecture seule" : "non synchronisé", errorDetail(e));
+        // délai dépassé : savoir si le serveur a été lu (écriture lente) ou jamais joint (connexion bloquée)
+        const detail = e === TIMEOUT
+          ? reached ? `délai dépassé : serveur lu en ${Math.round(readAfterMs / 1000)} s, l'écriture n'a pas répondu` : "délai dépassé : le serveur n'a jamais répondu à la lecture"
+          : errorDetail(e);
+        this.host.showStatus(code === "invalid_argument" ? "lecture seule" : "non synchronisé", detail);
         this.timers.retry = this.clock.setTimeout(() => {
           if (this.hasLocalChanges) this.localChanged(0);
         }, this.timings.retryMs);

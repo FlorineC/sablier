@@ -66,8 +66,8 @@ app.sync = new SyncEngine(
     saveMemory: storage.saveSyncMemory,
   },
   { now, setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (h) => clearTimeout(h as number) },
-  // délais réduits par les tests de bout en bout
-  { txTimeoutMs: win.__SABLIER_TX_TIMEOUT || undefined, retryMs: win.__SABLIER_RETRY_MS || undefined, relistenMs: win.__SABLIER_RELISTEN_MS || undefined },
+  // délais réduits par les tests de bout en bout ; 60 s pour un envoi : avec un gros document, une écriture peut être lente
+  { txTimeoutMs: win.__SABLIER_TX_TIMEOUT || 60000, retryMs: win.__SABLIER_RETRY_MS || undefined, relistenMs: win.__SABLIER_RELISTEN_MS || undefined },
 );
 app.store.attachSync(app.sync);
 app.store.subscribe(() => render());

@@ -2073,10 +2073,13 @@ var SyncEngine = class {
     let conflicts = [];
     let result = null;
     let reached = false, abandoned = false;
+    const startedAt = this.clock.now();
+    let readAfterMs = 0;
     try {
       result = await this.withTimeout(
         remote.transact((raw) => {
           if (abandoned) return { state: sent, write: false };
+          if (!reached) readAfterMs = this.clock.now() - startedAt;
           reached = true;
           conflicts = [];
           const server = raw ? normalizeState(raw) : null;
@@ -2092,7 +2095,8 @@ var SyncEngine = class {
       if (remote === this.remote) {
         this.fresh = false;
         const code = e?.code;
-        this.host.showStatus(code === "invalid_argument" ? "lecture seule" : "non synchronis\xE9", errorDetail(e));
+        const detail = e === TIMEOUT ? reached ? `d\xE9lai d\xE9pass\xE9 : serveur lu en ${Math.round(readAfterMs / 1e3)} s, l'\xE9criture n'a pas r\xE9pondu` : "d\xE9lai d\xE9pass\xE9 : le serveur n'a jamais r\xE9pondu \xE0 la lecture" : errorDetail(e);
+        this.host.showStatus(code === "invalid_argument" ? "lecture seule" : "non synchronis\xE9", detail);
         this.timers.retry = this.clock.setTimeout(() => {
           if (this.hasLocalChanges) this.localChanged(0);
         }, this.timings.retryMs);
@@ -5251,8 +5255,8 @@ app.sync = new SyncEngine(
     saveMemory: saveSyncMemory
   },
   { now, setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (h) => clearTimeout(h) },
-  // délais réduits par les tests de bout en bout
-  { txTimeoutMs: win2.__SABLIER_TX_TIMEOUT || void 0, retryMs: win2.__SABLIER_RETRY_MS || void 0, relistenMs: win2.__SABLIER_RELISTEN_MS || void 0 }
+  // délais réduits par les tests de bout en bout ; 60 s pour un envoi : avec un gros document, une écriture peut être lente
+  { txTimeoutMs: win2.__SABLIER_TX_TIMEOUT || 6e4, retryMs: win2.__SABLIER_RETRY_MS || void 0, relistenMs: win2.__SABLIER_RELISTEN_MS || void 0 }
 );
 app.store.attachSync(app.sync);
 app.store.subscribe(() => render());
