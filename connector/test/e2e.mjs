@@ -1,10 +1,10 @@
 // Test de bout en bout : le vrai Worker (workerd via « wrangler dev ») avec Firebase simulé.
 // Parcours complet d'un client MCP comme Claude : découverte, inscription, connexion, jeton, outils.
 import http from "node:http";
-import { spawn } from "node:child_process";
+import { spawn, execSync } from "node:child_process";
 import crypto from "node:crypto";
 import assert from "node:assert/strict";
-import { fromFields } from "../src/firebase.js";
+import { fromFields } from "../src/firebase.ts";
 
 const MOCK = 8798, PORT = 8799, BASE = `http://127.0.0.1:${PORT}`;
 const REDIRECT = "https://claude.ai/api/mcp/auth_callback";
@@ -58,13 +58,23 @@ const mock = http.createServer(async (req, res) => {
 await new Promise((r) => mock.listen(MOCK, "127.0.0.1", r));
 
 // ---------------------------------------------------------------- Worker
-const wr = spawn("npx", ["wrangler", "dev", "--config", "wrangler.test.jsonc", "--ip", "127.0.0.1", "--port", String(PORT), "--persist-to", ".wrangler/e2e-" + Date.now()],
-  { env: { ...process.env, WRANGLER_SEND_METRICS: "false", CI: "1" }, stdio: ["ignore", "pipe", "pipe"] });
+// L'arrêt doit emporter tout l'arbre de processus (wrangler lance workerd) :
+// Windows : npx est un .cmd (lancé par le shell), arrêté par taskkill /T ; ailleurs, groupe de processus.
+const WIN = process.platform === "win32";
+const wr = spawn(WIN ? "npx.cmd" : "npx", ["wrangler", "dev", "--config", "wrangler.test.jsonc", "--ip", "127.0.0.1", "--port", String(PORT), "--persist-to", ".wrangler/e2e-" + Date.now()],
+  { env: { ...process.env, WRANGLER_SEND_METRICS: "false", CI: "1" }, stdio: ["ignore", "pipe", "pipe"], shell: WIN, detached: !WIN });
+const stopWorker = () => {
+  if (!WIN) {
+    try { process.kill(-wr.pid, "SIGTERM"); } catch { wr.kill("SIGTERM"); }
+    return;
+  }
+  try { execSync(`taskkill /pid ${wr.pid} /T /F`, { stdio: "ignore" }); } catch { /* déjà arrêté */ }
+};
 let log = "";
 wr.stdout.on("data", (d) => { log += d; });
 wr.stderr.on("data", (d) => { log += d; });
 for (let i = 0; i < 120 && !/Ready on/.test(log); i++) await new Promise((r) => setTimeout(r, 250));
-if (!/Ready on/.test(log)) { console.log(log); throw new Error("wrangler dev n'a pas démarré"); }
+if (!/Ready on/.test(log)) { console.log(log); stopWorker(); throw new Error("wrangler dev n'a pas démarré"); }
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -218,7 +228,7 @@ try {
     catch (e) { failed++; console.log("✗", t.name, "\n   →", String(e.message).split("\n").slice(0, 8).join("\n     ")); }
   }
 } finally {
-  wr.kill("SIGTERM");
+  stopWorker();
   mock.close();
 }
 if (failed) console.log("\n--- journal wrangler ---\n" + log.split("\n").filter((l) => !/explorer|Useful routes|GET http|POST http|curl/.test(l)).slice(-40).join("\n"));

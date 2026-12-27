@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node test/run.mjs"
+    "test": "node ../node_modules/typescript/bin/tsc --noEmit -p . && node ../scripts/run-ts.mjs test/run.mjs"
   },
   "dependencies": {
     "@cloudflare/workers-oauth-provider": "^1.4.0"

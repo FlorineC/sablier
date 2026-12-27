@@ -36,34 +36,6 @@
   <div class="totals" id="totals"></div>
   <div id="out">Exécution des tests…</div>
 </div>
-<script type="module">
-import { SPECS } from "./specs.js";
-import { runAll } from "./testkit.js";
-import "./test/core.test.js";
-
-const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
-const unit = await runAll();
-let e2e = [], e2eDate = null;
-try { const r = await (await fetch("e2e-results.json")).json(); e2e = r.results; e2eDate = r.ranAt; } catch {}
-const all = [...unit.map((r) => ({ ...r, kind: "unitaire" })), ...e2e.map((r) => ({ ...r, kind: "E2E" }))];
-
-const uOk = unit.filter((r) => r.ok).length, eOk = e2e.filter((r) => r.ok).length;
-document.getElementById("totals").innerHTML =
-  `<span class="pill ${uOk === unit.length ? "ok" : "ko"}">Unitaires : ${uOk}/${unit.length}</span>` +
-  `<span class="pill ${eOk === e2e.length ? "ok" : "ko"}">E2E : ${eOk}/${e2e.length}${e2eDate ? " · " + new Date(e2eDate).toLocaleDateString("fr-FR") : ""}</span>` +
-  `<span class="pill">${SPECS.length} spécifications</span>`;
-
-let html = "", group = null;
-for (const s of SPECS) {
-  if (s.group !== group) { group = s.group; html += `<h2>${esc(group)}</h2>`; }
-  const ts = all.filter((r) => r.specId === s.id);
-  const ko = ts.some((r) => !r.ok);
-  html += `<div class="spec ${ko || !ts.length ? "ko" : ""}"><div class="spec-head"><span class="sid">${s.id}</span><span class="stitle">${esc(s.title)}</span>
-    <span class="badge">${ts.length ? (ko ? "✗ " : "✓ ") + ts.filter((r) => r.ok).length + "/" + ts.length : "non testée"}</span></div>
-    <p class="sdetail">${esc(s.detail)}</p>
-    <ul class="tests">${ts.map((r) => `<li class="${r.ok ? "" : "ko"}"><span class="kind">${r.kind}</span>${r.ok ? "✓" : "✗"} ${esc(r.name)}${r.ok ? "" : " — " + esc(r.error || "")}</li>`).join("")}</ul></div>`;
-}
-document.getElementById("out").innerHTML = html;
-</script>
+<script type="module" src="tests.js"></script>
 </body>
 </html>

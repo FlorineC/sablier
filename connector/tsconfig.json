@@ -1,0 +1,6 @@
+{
+  // Types du connecteur : vérifiés à part, avec ses propres dépendances (connector/node_modules).
+  // Le domaine partagé (../src/domain) est vérifié au passage, par ses imports.
+  "extends": "../tsconfig.json",
+  "include": ["src", "test"]
+}

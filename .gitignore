@@ -6,3 +6,10 @@ android/.idea/
 android/local.properties
 *.apk
 *.aab
+
+# fichiers temporaires des tests (scripts/run-ts.mjs)
+.*.bundle.mjs
+
+# fichiers personnels (gardés en local, jamais commités)
+CLAUDE.local.md
+ETAT.md

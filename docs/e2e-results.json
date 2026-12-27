@@ -1,5 +1,5 @@
 {
- "ranAt": "2026-12-07T14:41:53.066Z",
+ "ranAt": "2026-12-21T08:16:05.785Z",
  "results": [
   {
    "specId": "L1",
@@ -114,6 +114,11 @@
   {
    "specId": "C2",
    "name": "pause / reprise, et survit au rechargement",
+   "ok": true
+  },
+  {
+   "specId": "C2",
+   "name": "sous une heure limite, en pause : la tâche en pause et les suivantes perdent du temps au prorata",
    "ok": true
   },
   {

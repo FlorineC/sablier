@@ -1,12 +1,12 @@
 // Tests du connecteur (Node) : node test/run.mjs
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import * as C from "../../docs/core.js";
-import { toFields, fromFields, firestoreStore, signIn, idTokenFor, _clearTokenCache, firebaseConfig, configProblem, explainAuthError, selfCheck } from "../src/firebase.js";
-import { todayAt, nextAt, fmtTime } from "../src/time.js";
-import { runTool, TOOLS } from "../src/tools.js";
-import { handleRpc, handleMcpHttp, TOOLS as ALL_TOOLS } from "../src/mcp.js";
-import { runDayTool } from "../src/days.js";
+import * as C from "../../src/domain/index.ts";
+import { toFields, fromFields, firestoreStore, signIn, idTokenFor, _clearTokenCache, firebaseConfig, configProblem, explainAuthError, selfCheck } from "../src/firebase.ts";
+import { todayAt, nextAt, fmtTime } from "../src/time.ts";
+import { runTool, TOOLS } from "../src/tools.ts";
+import { handleRpc, handleMcpHttp, TOOLS as ALL_TOOLS } from "../src/mcp.ts";
+import { runDayTool } from "../src/days.ts";
 
 C.registerEmojiData(JSON.parse(fs.readFileSync(new URL("../../docs/vendor/emoji-fr.json", import.meta.url), "utf8")));
 const tests = [];
