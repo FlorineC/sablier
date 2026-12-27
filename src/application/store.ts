@@ -17,14 +17,16 @@ import type { AppState, HHMM, IsoDate, Ms } from "../domain/types.ts";
 import { anchorPlanned } from "../domain/schedule.ts";
 import { markNewStarts } from "../domain/timer.ts";
 import { commitStamp } from "../domain/sync.ts";
+import { compactHistory } from "../domain/history.ts";
 import type { SyncEngine } from "./sync-engine.ts";
 
 /**
  * Les règles appliquées à TOUTE modification, dans l'appli comme dans le connecteur (Claude) :
- * heures prévues ancrées au jour de la liste, nouvelle version datée après celle dont elle part.
+ * heures prévues ancrées au jour de la liste, historique gardé sous la taille permise par le serveur,
+ * nouvelle version datée après celle dont elle part.
  */
 export function finalizeChange(prev: AppState, next: AppState, { now, writer, toLocalMs }: { now: Ms; writer: string; toLocalMs: StoreDeps["toLocalMs"] }): AppState {
-  return commitStamp(prev, anchorPlanned(next, toLocalMs), now, writer);
+  return commitStamp(prev, compactHistory(anchorPlanned(next, toLocalMs), now), now, writer);
 }
 
 export interface CommitOptions {
@@ -78,7 +80,7 @@ export class Store {
     if (!auto) next = markNewStarts(this.current, next, this.deps.deviceId);
     if (auto && !(this.sync && this.sync.isFresh)) {
       // pas daté : il ne doit pas passer pour plus récent que ce que le serveur sait déjà
-      this.set(anchorPlanned(next, this.deps.toLocalMs), "local");
+      this.set(compactHistory(anchorPlanned(next, this.deps.toLocalMs), now), "local");
       return true;
     }
     this.set(finalizeChange(this.current, next, { now, writer: this.deps.writerId, toLocalMs: this.deps.toLocalMs }), "local");

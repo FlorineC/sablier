@@ -77,6 +77,7 @@ var SPECS = [
   { id: "G2", group: "Persistance", title: "Synchronisation entre appareils", detail: "La base partag\xE9e est charg\xE9e au d\xE9marrage (jamais \xE9cras\xE9e par un \xE9tat vide) et re\xE7oit les changements, une \xE9criture \xE0 la fois. La liste ouverte est la m\xEAme sur tous les appareils (celle choisie en dernier). V\xE9rifi\xE9 sur des centaines de sc\xE9narios simul\xE9s (r\xE9seau lent ou coup\xE9, r\xE9ponses perdues, appli relanc\xE9e, horloges d\xE9cal\xE9es) : les appareils finissent toujours identiques, rien ne revient, rien ne se perd." },
   { id: "G3", group: "Persistance", title: "R\xE9solution des conflits", detail: "Une version du serveur plus r\xE9cente que la derni\xE8re connue est adopt\xE9e si cet appareil n'a rien modifi\xE9 entre-temps (sinon elle est fusionn\xE9e, voir G7) ; une version plus ancienne (r\xE9ponse arriv\xE9e en retard) et l'\xE9cho de sa propre \xE9criture sont ignor\xE9s : une t\xE2che qu'on vient de terminer ne r\xE9appara\xEEt pas. Les changements automatiques (signal de fin, passage automatique) faits pendant qu'un appareil n'est pas \xE0 jour (au lancement, au retour sur l'appli, au r\xE9veil, hors ligne) ne sont pas envoy\xE9s : un t\xE9l\xE9phone qu'on rouvre adopte l'\xE9tat du PC au lieu de l'\xE9craser. Au lancement et au retour sur l'appli, les signaux attendent les donn\xE9es fra\xEEches (4 s au plus). Un signal d\xE9j\xE0 donn\xE9 sur cet appareil ne se r\xE9p\xE8te pas quand l'\xE9tat distant arrive." },
   { id: "G7", group: "Persistance", title: "Jamais d'\xE9crasement \xE0 l'aveugle", detail: "Avant chaque envoi, Sablier relit la version du serveur (transaction). Si elle a chang\xE9 depuis la derni\xE8re connue de cet appareil, il fusionne au lieu d'\xE9craser : chaque changement fait d'un c\xF4t\xE9 depuis la version commune est gard\xE9, champ par champ (titre, dur\xE9e, temps pass\xE9, notes\u2026). Une t\xE2che supprim\xE9e, termin\xE9e ou d\xE9plac\xE9e d'un c\xF4t\xE9 l'est aussi, m\xEAme si l'autre c\xF4t\xE9 l'avait modifi\xE9e : les t\xE2ches d'hier ne reviennent pas. Une t\xE2che cr\xE9\xE9e d'un c\xF4t\xE9 est gard\xE9e \xE0 sa place ; l'ordre est celui du c\xF4t\xE9 qui a r\xE9ordonn\xE9. Le m\xEAme champ modifi\xE9 des deux c\xF4t\xE9s : la version du serveur, et un message le signale. Une liste cr\xE9\xE9e d'un c\xF4t\xE9 est gard\xE9e ; supprim\xE9e d'un c\xF4t\xE9 et modifi\xE9e de l'autre, elle est gard\xE9e. Routines, \xAB Plus tard \xBB et r\xE9glages suivent la m\xEAme r\xE8gle ; termin\xE9es, journal des suppressions et requ\xEAtes de Claude sont r\xE9unis. La derni\xE8re version connue est gard\xE9e sur l'appareil : la fusion marche aussi apr\xE8s un red\xE9marrage hors ligne, m\xEAme avant le premier envoi. Une t\xE2che termin\xE9e ou supprim\xE9e d'un c\xF4t\xE9 ne revient pas si l'autre c\xF4t\xE9 l'a d\xE9plac\xE9e (autre liste, \xAB Plus tard \xBB)." },
+  { id: "G11", group: "Persistance", title: "Historique sous la taille permise", detail: "Le document synchronis\xE9 reste sous la limite de Firestore (1 Mio, au-del\xE0 plus aucune \xE9criture ne passe) : termin\xE9es gard\xE9es 120 jours, notes de l'historique (termin\xE9es, journal des suppressions) gard\xE9es 14 jours, et si c'est encore trop gros, les entr\xE9es les plus anciennes partent d'abord. Appliqu\xE9 \xE0 chaque modification et \xE0 chaque fusion, dans l'appli comme dans le connecteur." },
   { id: "G8", group: "Persistance", title: "R\xE9veil de l'ordinateur", detail: "Une pause de plus de 15 s entre deux battements de l'horloge (veille, onglet gel\xE9), le retour du r\xE9seau ou la restauration de la page comptent comme un retour sur l'appli : l'appareil n'est plus consid\xE9r\xE9 \xE0 jour et relit aussit\xF4t le serveur." },
   { id: "G9", group: "Persistance", title: "Horloges d\xE9cal\xE9es", detail: "Chaque modification est dat\xE9e strictement apr\xE8s la version dont elle part, m\xEAme si l'horloge de l'appareil retarde sur celle d'un autre : une suppression ou un changement fait sur un appareil en retard n'est jamais pris pour plus ancien." },
   { id: "G10", group: "Persistance", title: "Synchro qui ne se bloque jamais", detail: "Un envoi qui ne r\xE9pond pas (r\xE9seau coup\xE9 en plein envoi, appli mise en veille) est abandonn\xE9 au bout de 20 s puis relanc\xE9 ; pendant ce temps, l'appareil continue de recevoir les changements des autres. Si l'\xE9coute du serveur est coup\xE9e par une erreur, elle est r\xE9tablie et le serveur relu. Un appareil ne peut donc pas rester sourd et muet jusqu'\xE0 ce qu'on relance l'appli. Un envoi dont la r\xE9ponse s'est perdue mais qui a bien \xE9t\xE9 \xE9crit est reconnu comme sa propre \xE9criture (pas de faux conflit, le minuteur n'est pas arr\xEAt\xE9), m\xEAme apr\xE8s une relance de l'appli ; si plusieurs versions arrivent pendant un envoi, la plus r\xE9cente est gard\xE9e." },
@@ -610,6 +611,41 @@ function logRemoval(s, list2, task, now, how) {
   const entry = { ...t, deletedAtMs: now, how, listId: list2.id, listName: list2.name, ...list2.date ? { date: list2.date } : {} };
   const limit = now - TRASH_DAYS * 864e5;
   s.trash = [entry, ...(s.trash || []).filter((x) => x.deletedAtMs >= limit)].slice(0, TRASH_MAX);
+}
+var DAY = 864e5;
+var DONE_DAYS = 120;
+var HISTORY_NOTES_DAYS = 14;
+var DOC_BUDGET_BYTES = 7e5;
+var byteLength = (x) => new TextEncoder().encode(JSON.stringify(x)).length;
+function compactHistory(state, now) {
+  const doneLimit = now - DONE_DAYS * DAY, notesLimit = now - HISTORY_NOTES_DAYS * DAY;
+  let changed = false;
+  const strip = (t, at2) => {
+    if (t.notes === void 0 || at2 >= notesLimit) return t;
+    changed = true;
+    const { notes: _notes, ...rest } = t;
+    return rest;
+  };
+  let done = state.done.filter((t) => !(t.completedAtMs < doneLimit)).map((t) => strip(t, t.completedAtMs));
+  let trash = (state.trash || []).map((t) => strip(t, t.deletedAtMs));
+  if (done.length !== state.done.length) changed = true;
+  let excess = byteLength({ ...state, done, trash }) - DOC_BUDGET_BYTES;
+  if (excess > 0) {
+    const entries = [
+      ...done.map((t) => ({ at: t.completedAtMs, item: t })),
+      ...trash.map((t) => ({ at: t.deletedAtMs, item: t }))
+    ].sort((x, y) => x.at - y.at);
+    const dropped = /* @__PURE__ */ new Set();
+    for (const e of entries) {
+      if (excess <= 0) break;
+      dropped.add(e.item);
+      excess -= byteLength(e.item) + 1;
+    }
+    done = done.filter((t) => !dropped.has(t));
+    trash = trash.filter((t) => !dropped.has(t));
+    changed = true;
+  }
+  return changed ? { ...state, done, trash } : state;
 }
 function doneEntry(task, list2, now) {
   const { finishByMs: _milestone, lockedBudgetSec: _lock, ...rest } = task;
@@ -1777,6 +1813,8 @@ function mergeStates(local, remote, base, now, writer) {
   const exists = (id) => lists.some((l) => l.id === id);
   const switchedHere = !B || local.currentListId !== B.currentListId;
   merged.currentListId = switchedHere && exists(local.currentListId) ? local.currentListId : exists(remote.currentListId) ? remote.currentListId : exists(local.currentListId) ? local.currentListId : lists[0].id;
+  const compacted = compactHistory(merged, now);
+  if (compacted !== merged) Object.assign(merged, { done: compacted.done, trash: compacted.trash });
   if (sameData(withoutVersion(normalizeState(merged)), withoutVersion(normalizeState(remote)))) return { state: remote, conflicts };
   const t = nextStamp(Math.max(Number(local.updatedAtMs) || 0, Number(remote.updatedAtMs) || 0), now);
   const ids = [...historyAfter(local), ...historyAfter(remote)];
@@ -2944,6 +2982,26 @@ spec("E4", "r\xE9glage showDone : faux par d\xE9faut, m\xE9moris\xE9", () => {
   const s = updateSettings(createState(), { showDone: true });
   expect(normalizeState(JSON.parse(JSON.stringify(s))).settings.showDone).toBe(true);
 });
+spec("G11", "historique : termin\xE9es de plus de 120 jours retir\xE9es, notes de plus de 14 jours retir\xE9es, rien \xE0 faire = m\xEAme \xE9tat", () => {
+  const DAY2 = 864e5;
+  let s = withTasks({ title: "A" });
+  const entry = (id, ageDays) => ({ id, title: id, emoji: "\u2705", minutes: 5, spentSec: 60, notes: "mot de passe", completedAtMs: T0 - ageDays * DAY2, listId: L(s), listName: "Ma liste" });
+  s = { ...s, done: [entry("recent", 1), entry("vieux", 30), entry("ancien", 200)] };
+  const c = compactHistory(s, T0);
+  expect(c.done.map((t) => [t.id, t.notes ?? null])).toEqual([["recent", "mot de passe"], ["vieux", null]]);
+  expect(compactHistory(c, T0)).toBe(c);
+});
+spec("G11", "historique trop gros : les plus anciennes entr\xE9es partent jusqu'\xE0 repasser sous la limite", () => {
+  let s = withTasks({ title: "A" });
+  const notes = "n".repeat(1e3);
+  const done = Array.from({ length: 1500 }, (_, i) => ({ id: "d" + i, title: "T" + i, emoji: "\u2705", minutes: 5, spentSec: 60, notes, completedAtMs: T0 - i * 1e3, listId: L(s), listName: "Ma liste" }));
+  s = { ...s, done };
+  const c = compactHistory(s, T0);
+  expect(new TextEncoder().encode(JSON.stringify(c)).length <= DOC_BUDGET_BYTES).toBe(true);
+  expect(c.done[0].id).toBe("d0");
+  expect(c.done.length < done.length && c.done.length > 500).toBe(true);
+  expect(c.lists).toBe(s.lists);
+});
 
 // tests/domain/routines.test.ts
 spec("F1", "cr\xE9er une routine de z\xE9ro : \xE9tapes valid\xE9es, emojis auto", () => {
@@ -3988,7 +4046,7 @@ spec("G4", "migration : l'ancien \xAB temps r\xE9gl\xE9 \xE0 la main \xBB (fixed
 
 // src/application/store.ts
 function finalizeChange(prev, next, { now, writer, toLocalMs }) {
-  return commitStamp(prev, anchorPlanned(next, toLocalMs), now, writer);
+  return commitStamp(prev, compactHistory(anchorPlanned(next, toLocalMs), now), now, writer);
 }
 var Store = class {
   current;
@@ -4016,7 +4074,7 @@ var Store = class {
     const now = this.deps.now();
     if (!auto) next = markNewStarts(this.current, next, this.deps.deviceId);
     if (auto && !(this.sync && this.sync.isFresh)) {
-      this.set(anchorPlanned(next, this.deps.toLocalMs), "local");
+      this.set(compactHistory(anchorPlanned(next, this.deps.toLocalMs), now), "local");
       return true;
     }
     this.set(finalizeChange(this.current, next, { now, writer: this.deps.writerId, toLocalMs: this.deps.toLocalMs }), "local");
@@ -4500,6 +4558,10 @@ var Device = class {
         }
         this.sim.schedule(this.delay(), () => {
           const decision = decide(this.server.raw ? JSON.parse(this.server.raw) : null);
+          if (decision.write && new TextEncoder().encode(JSON.stringify(decision.state)).length > 1048576) {
+            this.sim.schedule(this.delay(), () => reject(Object.assign(new Error("document trop gros"), { code: "invalid-argument" })));
+            return;
+          }
           if (decision.write) this.server.write(JSON.parse(JSON.stringify(decision.state)));
           if (this.r() < this.net.lostReply) return;
           this.sim.schedule(this.delay(), () => resolve(decision));
@@ -4729,6 +4791,21 @@ spec("G2", "liste ouverte chang\xE9e sur un appareil pendant une modification su
   const remote = addTask(base, home, { title: "Linge" });
   expect(mergeStates(local, remote, base, 1e6, "ici").state.currentListId).toBe(first);
   expect(mergeStates(addTask(base, first, { title: "Mails" }), setCurrentList(base, first), base, 1e6, "ici").state.currentListId).toBe(first);
+});
+spec("G11", "document trop gros sur le serveur (historique) : la prochaine modification le ram\xE8ne sous la limite et passe", async () => {
+  const { sim, server, phone, desktop, act, listId } = await setup();
+  const big = normalizeState(JSON.parse(server.raw));
+  const notes = "x".repeat(900);
+  big.done = Array.from({ length: 1400 }, (_, i) => ({ id: "d" + i, title: "Fait " + i, emoji: "\u2705", minutes: 10, spentSec: 600, notes, completedAtMs: sim.time - i * 6e4, listId, listName: "Ma liste" }));
+  server.write(commitStamp(null, big, sim.time, "ancien"));
+  await sim.runUntil(sim.time + 2e3);
+  expect(new TextEncoder().encode(server.raw).length > 1048576).toBe(true);
+  await act(phone, (s) => addTask(s, listId, { title: "D" }));
+  await sim.runUntil(sim.time + 6e4);
+  expect(new TextEncoder().encode(server.raw).length <= 1048576).toBe(true);
+  expect(titles2(server.state)).toContain("D");
+  expect(server.state.done[0].id).toBe("d0");
+  expect(sameData(desktop.store.state.lists, server.state.lists)).toBe(true);
 });
 
 // tests/application/sync-fuzz.test.ts

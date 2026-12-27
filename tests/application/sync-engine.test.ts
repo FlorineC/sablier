@@ -187,3 +187,20 @@ spec("G2", "liste ouverte changée sur un appareil pendant une modification sur 
   // sans changement de liste ici, celle du serveur est gardée
   expect(C.mergeStates(C.addTask(base, first, { title: "Mails" }), C.setCurrentList(base, first), base, 1_000_000, "ici").state.currentListId).toBe(first);
 });
+
+spec("G11", "document trop gros sur le serveur (historique) : la prochaine modification le ramène sous la limite et passe", async () => {
+  // avant : l'historique grossissait sans fin ; passé 1 Mio, Firestore refusait toute écriture (« non synchronisé » partout)
+  const { sim, server, phone, desktop, act, listId } = await setup();
+  const big = C.normalizeState(JSON.parse(server.raw!));
+  const notes = "x".repeat(900);
+  big.done = Array.from({ length: 1400 }, (_, i) => ({ id: "d" + i, title: "Fait " + i, emoji: "✅", minutes: 10, spentSec: 600, notes, completedAtMs: sim.time - i * 60000, listId, listName: "Ma liste" }));
+  server.write(C.commitStamp(null, big, sim.time, "ancien"));
+  await sim.runUntil(sim.time + 2000);
+  expect(new TextEncoder().encode(server.raw!).length > 1048576).toBe(true);
+  await act(phone, (s) => C.addTask(s, listId, { title: "D" }));
+  await sim.runUntil(sim.time + 60000);
+  expect(new TextEncoder().encode(server.raw!).length <= 1048576).toBe(true);
+  expect(titles(server.state!)).toContain("D");
+  expect(server.state!.done[0].id).toBe("d0"); // les plus récentes sont gardées
+  expect(C.sameData(desktop.store.state.lists, server.state!.lists)).toBe(true);
+});

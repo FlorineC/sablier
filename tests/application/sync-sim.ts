@@ -210,6 +210,11 @@ export class Device {
           }
           this.sim.schedule(this.delay(), () => {
             const decision = decide(this.server.raw ? JSON.parse(this.server.raw) : null);
+            // comme Firestore : un document de plus de 1 Mio est refusé
+            if (decision.write && new TextEncoder().encode(JSON.stringify(decision.state)).length > 1048576) {
+              this.sim.schedule(this.delay(), () => reject(Object.assign(new Error("document trop gros"), { code: "invalid-argument" })));
+              return;
+            }
             if (decision.write) this.server.write(JSON.parse(JSON.stringify(decision.state)));
             if (this.r() < this.net.lostReply) return; // réponse perdue
             this.sim.schedule(this.delay(), () => resolve(decision));

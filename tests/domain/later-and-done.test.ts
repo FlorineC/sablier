@@ -68,3 +68,25 @@ spec("E4", "réglage showDone : faux par défaut, mémorisé", () => {
   const s = C.updateSettings(C.createState(), { showDone: true });
   expect(C.normalizeState(JSON.parse(JSON.stringify(s))).settings.showDone).toBe(true);
 });
+
+spec("G11", "historique : terminées de plus de 120 jours retirées, notes de plus de 14 jours retirées, rien à faire = même état", () => {
+  const DAY = 86400000;
+  let s = withTasks({ title: "A" });
+  const entry = (id: string, ageDays: number) => ({ id, title: id, emoji: "✅", minutes: 5, spentSec: 60, notes: "mot de passe", completedAtMs: T0 - ageDays * DAY, listId: L(s), listName: "Ma liste" });
+  s = { ...s, done: [entry("recent", 1), entry("vieux", 30), entry("ancien", 200)] };
+  const c = C.compactHistory(s, T0);
+  expect(c.done.map((t) => [t.id, t.notes ?? null])).toEqual([["recent", "mot de passe"], ["vieux", null]]);
+  expect(C.compactHistory(c, T0)).toBe(c);
+});
+
+spec("G11", "historique trop gros : les plus anciennes entrées partent jusqu'à repasser sous la limite", () => {
+  let s = withTasks({ title: "A" });
+  const notes = "n".repeat(1000);
+  const done = Array.from({ length: 1500 }, (_, i) => ({ id: "d" + i, title: "T" + i, emoji: "✅", minutes: 5, spentSec: 60, notes, completedAtMs: T0 - i * 1000, listId: L(s), listName: "Ma liste" }));
+  s = { ...s, done };
+  const c = C.compactHistory(s, T0);
+  expect(new TextEncoder().encode(JSON.stringify(c)).length <= C.DOC_BUDGET_BYTES).toBe(true);
+  expect(c.done[0].id).toBe("d0");
+  expect(c.done.length < done.length && c.done.length > 500).toBe(true);
+  expect(c.lists).toBe(s.lists);
+});

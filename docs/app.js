@@ -437,6 +437,41 @@ function logRemoval(s, list, task, now2, how) {
   const limit = now2 - TRASH_DAYS * 864e5;
   s.trash = [entry, ...(s.trash || []).filter((x) => x.deletedAtMs >= limit)].slice(0, TRASH_MAX);
 }
+var DAY = 864e5;
+var DONE_DAYS = 120;
+var HISTORY_NOTES_DAYS = 14;
+var DOC_BUDGET_BYTES = 7e5;
+var byteLength = (x) => new TextEncoder().encode(JSON.stringify(x)).length;
+function compactHistory(state2, now2) {
+  const doneLimit = now2 - DONE_DAYS * DAY, notesLimit = now2 - HISTORY_NOTES_DAYS * DAY;
+  let changed = false;
+  const strip = (t, at) => {
+    if (t.notes === void 0 || at >= notesLimit) return t;
+    changed = true;
+    const { notes: _notes, ...rest } = t;
+    return rest;
+  };
+  let done = state2.done.filter((t) => !(t.completedAtMs < doneLimit)).map((t) => strip(t, t.completedAtMs));
+  let trash = (state2.trash || []).map((t) => strip(t, t.deletedAtMs));
+  if (done.length !== state2.done.length) changed = true;
+  let excess = byteLength({ ...state2, done, trash }) - DOC_BUDGET_BYTES;
+  if (excess > 0) {
+    const entries = [
+      ...done.map((t) => ({ at: t.completedAtMs, item: t })),
+      ...trash.map((t) => ({ at: t.deletedAtMs, item: t }))
+    ].sort((x, y) => x.at - y.at);
+    const dropped = /* @__PURE__ */ new Set();
+    for (const e of entries) {
+      if (excess <= 0) break;
+      dropped.add(e.item);
+      excess -= byteLength(e.item) + 1;
+    }
+    done = done.filter((t) => !dropped.has(t));
+    trash = trash.filter((t) => !dropped.has(t));
+    changed = true;
+  }
+  return changed ? { ...state2, done, trash } : state2;
+}
 function doneEntry(task, list, now2) {
   const { finishByMs: _milestone, lockedBudgetSec: _lock, ...rest } = task;
   return { ...rest, completedAtMs: now2, listId: list.id, listName: list.name, ...list.date ? { date: list.date } : {} };
@@ -1590,6 +1625,8 @@ function mergeStates(local, remote, base, now2, writer) {
   const exists2 = (id) => lists.some((l) => l.id === id);
   const switchedHere = !B || local.currentListId !== B.currentListId;
   merged.currentListId = switchedHere && exists2(local.currentListId) ? local.currentListId : exists2(remote.currentListId) ? remote.currentListId : exists2(local.currentListId) ? local.currentListId : lists[0].id;
+  const compacted = compactHistory(merged, now2);
+  if (compacted !== merged) Object.assign(merged, { done: compacted.done, trash: compacted.trash });
   if (sameData(withoutVersion(normalizeState(merged)), withoutVersion(normalizeState(remote)))) return { state: remote, conflicts };
   const t = nextStamp(Math.max(Number(local.updatedAtMs) || 0, Number(remote.updatedAtMs) || 0), now2);
   const ids = [...historyAfter(local), ...historyAfter(remote)];
@@ -1736,7 +1773,7 @@ function palette(accent, harmony = "single", dark = false, tint = "soft") {
 
 // src/application/store.ts
 function finalizeChange(prev, next, { now: now2, writer, toLocalMs }) {
-  return commitStamp(prev, anchorPlanned(next, toLocalMs), now2, writer);
+  return commitStamp(prev, compactHistory(anchorPlanned(next, toLocalMs), now2), now2, writer);
 }
 var Store = class {
   current;
@@ -1764,7 +1801,7 @@ var Store = class {
     const now2 = this.deps.now();
     if (!auto) next = markNewStarts(this.current, next, this.deps.deviceId);
     if (auto && !(this.sync && this.sync.isFresh)) {
-      this.set(anchorPlanned(next, this.deps.toLocalMs), "local");
+      this.set(compactHistory(anchorPlanned(next, this.deps.toLocalMs), now2), "local");
       return true;
     }
     this.set(finalizeChange(this.current, next, { now: now2, writer: this.deps.writerId, toLocalMs: this.deps.toLocalMs }), "local");

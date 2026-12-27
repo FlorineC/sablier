@@ -20,7 +20,7 @@
 import type { AppState, Ms, TaskList } from "./types.ts";
 import { HISTORY_MAX } from "./types.ts";
 import { normalizeState } from "./normalize.ts";
-import { REQUESTS_MAX, TRASH_MAX } from "./history.ts";
+import { REQUESTS_MAX, TRASH_MAX, compactHistory } from "./history.ts";
 import { sameData } from "./util.ts";
 
 /** Version suivante : maintenant, mais toujours après `prevMs`. */
@@ -255,6 +255,9 @@ export function mergeStates(local: AppState, remote: AppState, base: AppState | 
   merged.currentListId = switchedHere && exists(local.currentListId) ? local.currentListId
     : exists(remote.currentListId) ? remote.currentListId
     : exists(local.currentListId) ? local.currentListId : lists[0].id;
+  // l'union des deux historiques peut dépasser la taille permise : on la recompacte
+  const compacted = compactHistory(merged, now);
+  if (compacted !== merged) Object.assign(merged, { done: compacted.done, trash: compacted.trash });
   // rien de plus que le serveur : on reprend sa version telle quelle (pas de nouvelle écriture)
   if (sameData(withoutVersion(normalizeState(merged)), withoutVersion(normalizeState(remote)))) return { state: remote, conflicts };
   const t = nextStamp(Math.max(Number(local.updatedAtMs) || 0, Number(remote.updatedAtMs) || 0), now);
