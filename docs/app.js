@@ -1822,6 +1822,13 @@ var Store = class {
 // src/application/sync-engine.ts
 var DEFAULT_TIMINGS = { debounceMs: 400, txTimeoutMs: 2e4, retryMs: 15e3, relistenMs: 5e3 };
 var TIMEOUT = { code: "timeout" };
+function errorDetail(e) {
+  const x = e;
+  if (x && x === TIMEOUT) return "d\xE9lai d\xE9pass\xE9";
+  const code = x && typeof x.code === "string" ? x.code : "";
+  const message = x && typeof x.message === "string" ? x.message : String(e ?? "");
+  return (code ? code + (message ? " : " : "") : "") + message.slice(0, 200);
+}
 var SyncEngine = class {
   remote = null;
   key = "";
@@ -1912,10 +1919,10 @@ var SyncEngine = class {
       (raw, fromServer) => {
         if (remote === this.remote) this.receive(raw, fromServer);
       },
-      () => {
+      (e) => {
         if (remote !== this.remote) return;
         this.fresh = false;
-        this.host.showStatus("hors ligne");
+        this.host.showStatus("hors ligne", errorDetail(e));
         this.clock.clearTimeout(this.timers.relisten);
         this.timers.relisten = this.clock.setTimeout(() => {
           if (remote !== this.remote) return;
@@ -2084,7 +2091,8 @@ var SyncEngine = class {
       if (!reached && isNew) this.forgetUnsent(sent);
       if (remote === this.remote) {
         this.fresh = false;
-        this.host.showStatus(e?.code === "invalid_argument" ? "lecture seule" : "non synchronis\xE9");
+        const code = e?.code;
+        this.host.showStatus(code === "invalid_argument" ? "lecture seule" : "non synchronis\xE9", errorDetail(e));
         this.timers.retry = this.clock.setTimeout(() => {
           if (this.hasLocalChanges) this.localChanged(0);
         }, this.timings.retryMs);
@@ -5051,8 +5059,9 @@ var AUTH_ERRORS = {
   "auth/network-request-failed": "Pas de connexion r\xE9seau.",
   "auth/too-many-requests": "Trop d'essais : r\xE9essaie dans quelques minutes."
 };
-function showSyncStatus(status) {
-  $("syncNote").textContent = status;
+function showSyncStatus(status, detail) {
+  $("syncNote").textContent = detail ? `${status} (${detail})` : status;
+  if (detail) console.warn(`Sablier : ${status} \u2014`, detail);
   setLocalOnly(status === "local" && !app.sync.connected);
 }
 async function firebaseConfig() {

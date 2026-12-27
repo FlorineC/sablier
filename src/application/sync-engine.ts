@@ -51,7 +51,8 @@ export interface SyncHost {
   getState(): AppState;
   /** Remplace l'état local par une version venue du serveur (ou fusionnée) : l'enregistre et l'affiche. */
   replaceState(next: AppState): void;
-  showStatus(status: SyncStatus): void;
+  /** `detail` : la cause d'un échec (code d'erreur du serveur), affichée à côté de l'état. */
+  showStatus(status: SyncStatus, detail?: string): void;
   /** Listes pour lesquelles la version de l'autre appareil a été gardée. */
   showConflicts(listNames: string[]): void;
   /** Ce que la synchro retient d'une session à l'autre, par compte. */
@@ -87,6 +88,15 @@ export const DEFAULT_TIMINGS: SyncTimings = { debounceMs: 400, txTimeoutMs: 2000
 
 /** Erreur d'un envoi abandonné faute de réponse. */
 const TIMEOUT = { code: "timeout" };
+
+/** Cause lisible d'un échec : le code de Firebase (« invalid-argument », « permission-denied »…) ou le message. */
+function errorDetail(e: unknown): string {
+  const x = e as { code?: unknown; message?: unknown } | null;
+  if (x && x === TIMEOUT) return "délai dépassé";
+  const code = x && typeof x.code === "string" ? x.code : "";
+  const message = x && typeof x.message === "string" ? x.message : String(e ?? "");
+  return (code ? code + (message ? " : " : "") : "") + message.slice(0, 200);
+}
 
 export class SyncEngine {
   private remote: RemoteDocument | null = null;
@@ -189,11 +199,11 @@ export class SyncEngine {
       (raw, fromServer) => {
         if (remote === this.remote) this.receive(raw, fromServer);
       },
-      () => {
+      (e) => {
         if (remote !== this.remote) return;
         // l'écoute s'est arrêtée (Firestore ne la relance pas) : on la rétablit et on relit
         this.fresh = false;
-        this.host.showStatus("hors ligne");
+        this.host.showStatus("hors ligne", errorDetail(e));
         this.clock.clearTimeout(this.timers.relisten);
         this.timers.relisten = this.clock.setTimeout(() => {
           if (remote !== this.remote) return;
@@ -388,7 +398,8 @@ export class SyncEngine {
       if (!reached && isNew) this.forgetUnsent(sent);
       if (remote === this.remote) {
         this.fresh = false;
-        this.host.showStatus((e as { code?: string })?.code === "invalid_argument" ? "lecture seule" : "non synchronisé");
+        const code = (e as { code?: string })?.code;
+        this.host.showStatus(code === "invalid_argument" ? "lecture seule" : "non synchronisé", errorDetail(e));
         this.timers.retry = this.clock.setTimeout(() => {
           if (this.hasLocalChanges) this.localChanged(0);
         }, this.timings.retryMs);

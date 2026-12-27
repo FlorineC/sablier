@@ -34,8 +34,9 @@ const AUTH_ERRORS: Record<string, string> = {
 };
 
 /** Affiche l'état de la synchro (et note si l'appli fonctionne sans serveur). */
-export function showSyncStatus(status: SyncStatus): void {
-  $("syncNote").textContent = status;
+export function showSyncStatus(status: SyncStatus, detail?: string): void {
+  $("syncNote").textContent = detail ? `${status} (${detail})` : status;
+  if (detail) console.warn(`Sablier : ${status} —`, detail);
   setLocalOnly(status === "local" && !app.sync.connected);
 }
 
