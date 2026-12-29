@@ -620,6 +620,7 @@ test("liseuse : état prêt à afficher, actions (basculer, terminer, passer, aj
   const act = (action, extra = {}) => k.req("/kobo/api/action", { method: "POST", key: k.key, body: { action, list_id: "main", ...extra } }).then((r) => r.json());
   let v = await (await k.req("/kobo/api/etat", { key: k.key })).json();
   assert.equal(v.now, "14:00");
+  assert.equal(typeof v.server_ms, "number", "temps passé dans le connecteur, pour le chronomètre de la liseuse");
   assert.deepEqual(v.lists.map((l) => [l.name, l.open]), [["Ma liste", true], ["Maison", false]]);
   assert.equal(v.lists[0].active, null);
   assert.deepEqual(v.lists[0].queue.map((t) => [t.title, t.start, t.end]), [["Mails", "14:00", "14:20"], ["Rapport", "14:20", "14:50"], ["Appel", "14:50", "15:00"]]);

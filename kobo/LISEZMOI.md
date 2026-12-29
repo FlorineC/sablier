@@ -1,7 +1,8 @@
 # Sablier sur liseuse (plugin KOReader)
 
-Un écran Sablier dans KOReader : la tâche en cours avec son heure de fin, les suivantes, et les boutons
-Démarrer / Pause, Terminer, Passer, Ajouter, Listes. Tout passe par le connecteur Sablier (il faut qu'il
+Un écran Sablier plein écran dans KOReader, sur le modèle de l'appli : la liste ouverte en haut (touche
+son nom pour en changer), la carte « Maintenant » avec le temps restant en grand et de gros boutons
+Démarrer / Pause, Terminer, Passer, la file « Ensuite » avec les heures, et en bas Ajouter, Actualiser, ···. Tout passe par le connecteur Sablier (il faut qu'il
 soit déployé avec cette version : `maj.cmd` s'en charge).
 
 ## Installer

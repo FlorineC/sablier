@@ -172,6 +172,7 @@ ${error ? `<p class="err" role="alert">${escape(error)}</p>` : ""}
 // ---------------------------------------------------------------- routes
 /** Répond aux adresses /kobo… ; null pour les autres. */
 export async function handleKobo(request: Request, deps: KoboDeps): Promise<Response | null> {
+  const started = Date.now(); // pour « server_ms » : le temps passé dans le connecteur (Firestore compris)
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "");
   if (path !== "/kobo" && !path.startsWith("/kobo/")) return null;
@@ -235,7 +236,10 @@ export async function handleKobo(request: Request, deps: KoboDeps): Promise<Resp
     return raw ? C.normalizeState(raw) : C.createState();
   };
   try {
-    if (path === "/kobo/api/etat" && request.method === "GET") return json(koboView(await load(), deps.now(), deps.tz));
+    if (path === "/kobo/api/etat" && request.method === "GET") {
+      const view = koboView(await load(), deps.now(), deps.tz);
+      return json({ ...view, server_ms: Date.now() - started });
+    }
     if (path === "/kobo/api/action" && request.method === "POST") {
       const action = String(body.action ?? "") as Action;
       if (!ACTIONS.includes(action)) return fail(400, "action_inconnue", `Action inconnue : ${action}.`);
@@ -254,7 +258,7 @@ export async function handleKobo(request: Request, deps: KoboDeps): Promise<Resp
       });
       if (missing) return fail(404, "liste_introuvable", "Liste introuvable.");
       const s = r.after ? C.normalizeState(r.after) : await load();
-      return json({ changed: r.changed, ...koboView(s, now, tz) });
+      return json({ changed: r.changed, ...koboView(s, now, tz), server_ms: Date.now() - started });
     }
   } catch (e) {
     if (e instanceof FirebaseError) return fail(e.code === "TOKEN" ? 401 : 502, String(e.code).toLowerCase(), e.message);

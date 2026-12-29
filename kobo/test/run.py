@@ -77,13 +77,36 @@ package.preload["ui/widget/buttondialog"] = function() return widget("ButtonDial
 package.preload["ui/widget/confirmbox"] = function() return widget("ConfirmBox") end
 package.preload["ui/widget/infomessage"] = function() return widget("InfoMessage") end
 package.preload["ui/widget/inputdialog"] = function() return widget("InputDialog") end
+package.preload["sablier_screen"] = function()
+  local S = {}
+  function S:new(o) o.kind = "Screen"; setmetatable(o, { __index = self }); return o end
+  function S:update(view, list) self.view = view; self.list = list; self.updates = (self.updates or 0) + 1; self.history = self.history or {}; table.insert(self.history, { pending = view.pending == true, active = list.active and list.active.title or "", running = list.running == true }) end
+  return S
+end
 package.preload["datastorage"] = function() return { getSettingsDir = function() return "/settings" end } end
 package.preload["luasettings"] = function() return { open = function(_, path)
-  return { readSetting = function(_, k) return settings_store[k] end, saveSetting = function(_, k, v) settings_store[k] = v end, flush = function() end } end } end
-package.preload["ui/network/manager"] = function() return { runWhenOnline = function(_, cb) cb() end } end
+  return { readSetting = function(_, k) return settings_store[k] end, isTrue = function(_, k) return settings_store[k] == true end, flipNilOrFalse = function(_, k) settings_store[k] = not settings_store[k] end, saveSetting = function(_, k, v) settings_store[k] = v end, flush = function() end } end } end
+online = true
+standby_prevented = 0
+registered_actions = {}
+package.preload["dispatcher"] = function() return { registerAction = function(_, name, spec) registered_actions[name] = spec end } end
+package.preload["ui/elements/filemanager_menu_order"] = function() return { tools = { "read_timer", "calibre" } } end
+package.preload["ui/elements/reader_menu_order"] = function() return { tools = { "read_timer", "calibre" } } end
+clock = 0
+package.preload["ui/time"] = function() return {
+  now = function() clock = clock + 250; return clock end,
+  since = function(t) clock = clock + 250; return clock - t end,
+  to_ms = function(t) return t end,
+  ms = function(m) return m end,
+} end
+package.preload["pluginshare"] = function() return {} end
+package.preload["ui/network/manager"] = function() return { runWhenOnline = function(_, cb) cb() end, isOnline = function() return online end } end
 package.preload["ui/uimanager"] = function() return {
   show = function(_, w) table.insert(shown, w) end,
   close = function(_, w) table.insert(closed, w); w.closed = true end,
+  forceRePaint = function() end,
+  preventStandby = function() standby_prevented = standby_prevented + 1 end,
+  allowStandby = function() standby_prevented = standby_prevented - 1 end,
   scheduleIn = function(_, sec, fn) table.insert(scheduled, { sec = sec, fn = fn }) end,
   unschedule = function(_, fn) for i = #scheduled, 1, -1 do if scheduled[i].fn == fn then table.remove(scheduled, i) end end end,
 } end
@@ -129,7 +152,12 @@ ui = lua.eval("{ menu = { registerToMainMenu = function(_, p) registered = p end
 plugin = lua.eval("function(ui) return Sablier:new{ ui = ui, path = '" + PLUGIN + "' } end")(ui)
 check(lua.eval("function(p) return registered == p end")(plugin), "le plugin s'inscrit dans le menu principal")
 plugin.addToMainMenu(plugin, menu)
-check(menu["sablier"] is not None and menu["sablier"]["text"] == "Sablier", "entrée « Sablier » dans le menu (Outils)")
+check(menu["sablier"] is not None and menu["sablier"]["text"] == "Sablier", "entrée « Sablier » dans le menu Outils")
+fm = lua.eval('require("ui/elements/filemanager_menu_order")')
+rd = lua.eval('require("ui/elements/reader_menu_order")')
+check(fm.tools[1] == "sablier" and fm.tools[2].startswith("---") and fm.tools[3] == "read_timer" and rd.tools[1] == "sablier", "Sablier en tête des Outils, suivi d'un séparateur")
+plugin.addToMainMenu(plugin, menu)
+check(len([v for v in fm.tools.values() if v == "sablier"]) == 1, "pas de doublon si le menu est reconstruit")
 
 # 1. pas d'adresse : on la demande
 menu["sablier"]["callback"]()
@@ -147,41 +175,43 @@ check(G.settings_store["key"] is None, "en attente tant que le code n'est pas ta
 G.runScheduled()
 check(G.settings_store["key"] == "cle-123", "clé reçue et gardée")
 check(info.closed is True, "le message d'appairage se ferme")
-main = G.last("ButtonDialog")
-check(main is not None, "écran principal affiché après l'appairage")
-print("\n--- écran (pas démarrée) ---\n" + main.title + "\n--- " + G.labels(main) + "\n")
-check("pas démarrée" in main.title and "À faire :" in main.title and "14:00  Mails (20 min)" in main.title, "pas démarrée : liste des tâches avec heures")
-check("Terminer(off)" in G.labels(main) and "Démarrer" in G.labels(main), "pas démarrée : « Démarrer », « Terminer » désactivé")
-check("… 2 de plus" in main.title, "file limitée à 5 lignes, le reste compté (7 tâches)")
+screen = G.last("Screen")
+check(screen is not None and screen.list.name == "Ma liste", "écran Sablier affiché après l'appairage, liste ouverte")
+check(screen.covers_fullscreen is not False, "plein écran")
 
-# 3. en cours
+# actions de l'écran
 server["view"] = "running"
-check(G.press(main, "Démarrer") is True, "Démarrer envoie l'action")
+screen.actions.basculer()
 req = server["requests"][-1]
-check(req[1] == "/kobo/api/action" and req[2] == {"action": "basculer", "list_id": "main"}, "action « basculer » sur la liste ouverte")
-main2 = G.last("ButtonDialog")
-print("--- écran (en cours) ---\n" + main2.title + "\n--- " + G.labels(main2) + "\n")
-check(main.closed is True and main2 is not main, "l'écran est remplacé, pas empilé")
-check("Mails" in main2.title and "fin à 14:20" in main2.title and "reste 15 min" in main2.title, "en cours : heure de fin et temps restant")
-check("Pause" in G.labels(main2), "en cours : bouton Pause")
+check(req[1] == "/kobo/api/action" and req[2] == {"action": "basculer", "list_id": "main"}, "Démarrer : action « basculer » sur la liste ouverte")
+check(lua.eval("function(a, b) return a == b end")(G.last("Screen"), screen) and screen.list.active.title == "Mails", "l'écran est mis à jour, pas empilé")
+screen.actions.terminer()
+check(server["requests"][-1][2]["action"] == "terminer", "Terminer")
+screen.actions.passer()
+check(server["requests"][-1][2]["action"] == "passer", "Passer")
 
-# 4. en pause, dépassement, retard
-for v, expect in [("paused", "finirait à"), ("over", "dépassé de 5 min"), ("late", "en retard")]:
-    server["view"] = v
-    G.press(G.last("ButtonDialog"), "Actualiser")
-    d = G.last("ButtonDialog")
-    print(f"--- écran ({v}) ---\n" + d.title + "\n")
-    check(expect in d.title, f"{v} : « {expect} »")
-
-# 5. actualisation automatique : une seule programmée à la fois
+# actualisation automatique : une seule programmée à la fois
 n = len([x for x in G.scheduled.values()])
 check(n == 1, f"une seule actualisation programmée ({n})")
 before = len(server["requests"])
 G.runScheduled()
 check(len(server["requests"]) == before + 1 and server["requests"][-1][1] == "/kobo/api/etat", "actualisation toutes les minutes")
 
+# veille : empêchée tant que l'écran est ouvert ; au réveil, actualisation
+PS = lua.eval('require("pluginshare")')
+check(PS.pause_auto_suspend is True and G.standby_prevented == 1, "pas de mise en veille automatique tant que Sablier est ouvert")
+G.online = False
+before = len(server["requests"])
+G.runScheduled()
+check(len(server["requests"]) == before and len(list(G.scheduled.values())) == 1, "Wi-Fi coupée : pas d'actualisation automatique (ni de question), réessai plus tard")
+G.online = True
+G.scheduled = lua.table()
+plugin.onResume(plugin)
+G.runScheduled()
+check(server["requests"][-1][1] == "/kobo/api/etat", "au réveil : écran actualisé")
+
 # 6. changer de liste
-G.press(G.last("ButtonDialog"), "Listes")
+screen.actions.listes()
 picker = G.last("ButtonDialog")
 check("Ouvrir une liste" in picker.title and "Maison" in G.labels(picker), "choix de la liste")
 G.press(picker, "Maison")
@@ -189,16 +219,29 @@ req = server["requests"][-1]
 check(req[2]["action"] == "ouvrir" and req[2]["list_id"] != "main", "ouvrir la liste choisie")
 
 # 7. ajouter
-G.press(G.last("ButtonDialog"), "Ajouter")
+screen.actions.ajouter()
 add = G.last("InputDialog")
 add.typed = "Linge 20m"
 lua.eval("function(d) for _, b in ipairs(d.buttons[1]) do if b.text == 'Ajouter' then b.callback() end end end")(add)
 req = server["requests"][-1]
 check(req[2]["action"] == "ajouter" and req[2]["title"] == "Linge 20m", "ajout avec durée dans le titre")
 
+# menu « ··· »
+screen.actions.menu()
+m = G.last("ButtonDialog")
+check("Déconnecter cette liseuse" in G.labels(m) and "Fermer Sablier" in G.labels(m), "menu ··· : déconnecter, fermer")
+print("   chrono : " + m.title.replace("\n", " / "))
+check("Dernier échange" in m.title and "en tout" in m.title and "Wi-Fi" in m.title and "affichage" in m.title, "menu ··· : durées du dernier échange (Wi-Fi, échange, affichage)")
+G.press(m, "Annuler")
+screen.actions.menu()
+G.press(G.last("ButtonDialog"), "Fermer Sablier")
+check(PS.pause_auto_suspend is False and G.standby_prevented == 0, "Sablier fermé : mise en veille habituelle rétablie")
+screen.actions.basculer()  # rouvre l'écran (comme une action après fermeture)
+screen = G.last("Screen")
+
 # 8. coupure réseau
 server["down"] = True
-G.press(G.last("ButtonDialog"), "Actualiser")
+screen.actions.actualiser()
 err = G.last("InfoMessage")
 check(err is not None and "Pas de connexion" in err.text, "coupure réseau : message clair")
 server["down"] = False

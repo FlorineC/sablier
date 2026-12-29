@@ -17,19 +17,21 @@ local InfoMessage = require("ui/widget/infomessage")
 local InputDialog = require("ui/widget/inputdialog")
 local LuaSettings = require("luasettings")
 local NetworkMgr = require("ui/network/manager")
+local PluginShare = require("pluginshare")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
+local SablierScreen = require("sablier_screen")
 local http = require("socket.http")
 local json = require("json")
 local logger = require("logger")
 local ltn12 = require("ltn12")
 local socket = require("socket")
 local socketutil = require("socketutil")
+local time = require("ui/time")
 local _ = require("gettext")
 
 local REFRESH_SEC = 60
 local PAIR_POLL_SEC = 3
-local QUEUE_SHOWN = 5
 
 local Sablier = WidgetContainer:extend{
     name = "sablier",
@@ -41,15 +43,6 @@ local Sablier = WidgetContainer:extend{
 local function str(v) return type(v) == "string" and v or nil end
 local function tbl(v) return type(v) == "table" and v or nil end
 local function num(v) return type(v) == "number" and v or nil end
-
-local function minutesText(sec)
-    local m = math.floor(math.abs(sec) / 60 + 0.5)
-    if m >= 60 then
-        local h, r = math.floor(m / 60), m % 60
-        return r > 0 and string.format("%d h %02d", h, r) or string.format("%d h", h)
-    end
-    return string.format("%d min", m)
-end
 
 local function trimUrl(url)
     url = (url or ""):gsub("%s+", ""):gsub("/+$", ""):gsub("/mcp$", ""):gsub("/kobo$", "")
@@ -66,7 +59,22 @@ function Sablier:init()
     self.ui.menu:registerToMainMenu(self)
 end
 
+-- « Sablier » en tête du menu Outils (explorateur de fichiers et lecture), suivi d'un séparateur
+local SEPARATOR = "----------------------------"
+local function putFirstInTools(module)
+    local ok, order = pcall(require, module)
+    local tools = ok and type(order) == "table" and order.tools
+    if type(tools) ~= "table" or tools[1] == "sablier" then return end
+    for i = #tools, 1, -1 do
+        if tools[i] == "sablier" then table.remove(tools, i) end
+    end
+    table.insert(tools, 1, SEPARATOR)
+    table.insert(tools, 1, "sablier")
+end
+
 function Sablier:addToMainMenu(menu_items)
+    putFirstInTools("ui/elements/filemanager_menu_order")
+    putFirstInTools("ui/elements/reader_menu_order")
     menu_items.sablier = {
         text = _("Sablier"),
         sorting_hint = "tools",
@@ -210,85 +218,77 @@ function Sablier:openList(view)
     return lists[1]
 end
 
--- Le texte de l'écran : la tâche en cours en grand, puis les suivantes avec leur heure.
-function Sablier:describe(view, l)
-    local lines = {}
-    local state = l.running == true and _("en cours") or (tbl(l.active) and _("en pause") or _("pas démarrée"))
-    table.insert(lines, (str(l.name) or "") .. " — " .. state .. "   " .. (str(view.now) or ""))
-    table.insert(lines, "")
-    local a = tbl(l.active)
-    if a then
-        table.insert(lines, str(a.title) or "")
-        local rem = num(a.remaining_sec) or 0
-        if rem < 0 then
-            table.insert(lines, _("dépassé de") .. " " .. minutesText(rem))
-        elseif l.running == true then
-            table.insert(lines, _("fin à") .. " " .. (str(a["end"]) or "?") .. " · " .. _("reste") .. " " .. minutesText(rem))
-        else
-            table.insert(lines, _("reste") .. " " .. minutesText(rem) .. " · " .. _("finirait à") .. " " .. (str(a["end"]) or "?"))
-        end
-    else
-        table.insert(lines, _("Aucune tâche en cours."))
-    end
-    if str(l.finish_by) then
-        table.insert(lines, _("Fin voulue") .. " " .. l.finish_by .. (l.late == true and (" — " .. _("en retard")) or ""))
-    end
-    local queue = tbl(l.queue) or {}
-    if #queue > 0 then
-        table.insert(lines, "")
-        table.insert(lines, a and _("Ensuite :") or _("À faire :"))
-        for i = 1, math.min(#queue, QUEUE_SHOWN) do
-            local t = queue[i]
-            table.insert(lines, (str(t.start) or "") .. "  " .. (str(t.title) or "") .. " (" .. minutesText(num(t.remaining_sec) or 0) .. ")")
-        end
-        local more = #queue - QUEUE_SHOWN + (num(l.more) or 0)
-        if more > 0 then table.insert(lines, "… " .. more .. " " .. _("de plus")) end
-    end
-    if str(l["end"]) then
-        table.insert(lines, "")
-        table.insert(lines, _("Fin de la liste vers") .. " " .. l["end"])
-    end
-    return table.concat(lines, "\n")
+-- Tant que l'écran Sablier est ouvert, la liseuse ne se met pas en veille toute seule (sinon la Wi-Fi
+-- se coupe et l'écran n'est plus à jour) ; elle reprend sa mise en veille habituelle à la fermeture.
+function Sablier:keepAwake(on)
+    if on == (self.awake or false) then return end
+    self.awake = on
+    PluginShare.pause_auto_suspend = on
+    if on then UIManager:preventStandby() else UIManager:allowStandby() end
 end
 
 function Sablier:closeMain()
     UIManager:unschedule(self.auto_refresh)
-    if self.dialog then
-        UIManager:close(self.dialog)
-        self.dialog = nil
+    self:keepAwake(false)
+    if self.screen then
+        UIManager:close(self.screen)
+        self.screen = nil
     end
 end
 
+-- Au réveil (bouton marche, couverture) : Wi-Fi rallumée si besoin, puis écran actualisé.
+function Sablier:onResume()
+    if self.screen then UIManager:scheduleIn(1, function() self:refresh() end) end
+end
+
+-- Affiche la vue : ouvre l'écran Sablier, ou le met à jour s'il est déjà ouvert.
 function Sablier:show(view)
-    self:closeMain()
     local l = self:openList(view)
     if not l then return self:showError(_("Aucune liste.")) end
     self.list_id = l.id
-    local has_task = tbl(l.active) or #(tbl(l.queue) or {}) > 0
-    local play = l.running == true and _("Pause") or (tbl(l.active) and _("Reprendre") or _("Démarrer"))
-    self.dialog = ButtonDialog:new{
-        title = self:describe(view, l),
+    self.view = view
+    if self.screen then
+        self.screen:update(view, l)
+    else
+        self.screen = SablierScreen:new{
+            view = view,
+            list = l,
+            actions = {
+                basculer = function() self:act("basculer") end,
+                terminer = function() self:act("terminer") end,
+                passer = function() self:act("passer") end,
+                ajouter = function() self:askTask() end,
+                listes = function() self:chooseList(self.view) end,
+                actualiser = function() self:refresh() end,
+                menu = function() self:moreMenu() end,
+                fermer = function() self:closeMain() end,
+            },
+        }
+        UIManager:show(self.screen)
+    end
+    self:keepAwake(true)
+    UIManager:unschedule(self.auto_refresh)
+    -- actualisation régulière : seulement si la Wi-Fi est là (pas de question toutes les minutes)
+    self.auto_refresh = self.auto_refresh or function()
+        if not self.screen then return end
+        if NetworkMgr:isOnline() then return self:refresh() end
+        UIManager:scheduleIn(REFRESH_SEC, self.auto_refresh)
+    end
+    UIManager:scheduleIn(REFRESH_SEC, self.auto_refresh)
+end
+
+function Sablier:moreMenu()
+    local menu
+    menu = ButtonDialog:new{
+        title = self.last_chrono and (_("Dernier échange") .. "\n" .. self.last_chrono) or _("Pas encore d'échange chronométré."),
         title_align = "left",
         buttons = {
-            {
-                { text = play, enabled = has_task and true or false, callback = function() self:act("basculer") end },
-                { text = _("Terminer"), enabled = tbl(l.active) and true or false, callback = function() self:act("terminer") end },
-                { text = _("Passer"), enabled = #(tbl(l.queue) or {}) > 0 and true or false, callback = function() self:act("passer") end },
-            },
-            {
-                { text = _("Ajouter"), callback = function() self:askTask() end },
-                { text = _("Listes"), callback = function() self:chooseList(view) end },
-                { text = _("Actualiser"), callback = function() self:refresh() end },
-            },
-            {
-                { text = _("Déconnecter"), callback = function() self:forget() end },
-                { text = _("Fermer"), callback = function() self:closeMain() end },
-            },
+            {{ text = _("Déconnecter cette liseuse"), callback = function() UIManager:close(menu); self:forget() end }},
+            {{ text = _("Fermer Sablier"), callback = function() UIManager:close(menu); self:closeMain() end }},
+            {{ text = _("Annuler"), callback = function() UIManager:close(menu) end }},
         },
     }
-    UIManager:show(self.dialog)
-    self.auto_refresh = self.auto_refresh or function() if self.dialog then self:refresh() end end
-    UIManager:scheduleIn(REFRESH_SEC, self.auto_refresh)
+    UIManager:show(menu)
 end
 
 function Sablier:handle(view, err, code)
@@ -302,14 +302,37 @@ function Sablier:handle(view, err, code)
     self:showError(err)
 end
 
+-- Chronomètre de chaque échange avec le connecteur : où passent les secondes sur la liseuse ?
+-- Écrit dans le journal de KOReader (crash.log) et affiché dans le menu « ··· ».
+local function seconds(fts) return (string.format("%.1f s", time.to_ms(fts) / 1000):gsub("%.", ",")) end
+
+function Sablier:exchange(name, method, path, body)
+    local t0 = time.now()
+    -- Wi-Fi coupée (veille, économie d'énergie) : KOReader la rallume avant (ou le propose).
+    NetworkMgr:runWhenOnline(function()
+        local online = time.since(t0)
+        local t1 = time.now()
+        local view, err, code = self:request(method, path, body)
+        local http = time.since(t1)
+        local t2 = time.now()
+        self:handle(view, err, code)
+        if view then UIManager:forceRePaint() end
+        local server = view and num(view.server_ms)
+        self.last_chrono = string.format("%s : %s en tout — Wi-Fi %s · échange %s%s · affichage %s",
+            name, seconds(time.since(t0)), seconds(online), seconds(http),
+            server and (" (dont connecteur " .. seconds(time.ms(server)) .. ")") or "", seconds(time.since(t2)))
+        logger.info("Sablier chrono", self.last_chrono)
+    end)
+end
+
 function Sablier:refresh()
-    self:handle(self:request("GET", "/kobo/api/etat"))
+    self:exchange("actualiser", "GET", "/kobo/api/etat")
 end
 
 function Sablier:act(action, extra)
     local body = { action = action, list_id = self.list_id }
     for k, v in pairs(extra or {}) do body[k] = v end
-    self:handle(self:request("POST", "/kobo/api/action", body))
+    self:exchange(action, "POST", "/kobo/api/action", body)
 end
 
 function Sablier:askTask()
