@@ -650,6 +650,28 @@ test("liseuse : état prêt à afficher, actions (basculer, terminer, passer, aj
   assert.equal((await k.req("/kobo/api/action", { method: "POST", key: k.key, body: { action: "supprimer" } })).status, 400);
 });
 
+test("liseuse : réponse avant la fin de l'écriture (waitUntil), sans écraser une modification faite entre-temps", async () => {
+  let s = C.createState();
+  for (const t of ["Mails", "Rapport"]) s = C.addTask(s, "main", { title: t, minutes: 10 });
+  const k = await koboPaired(s);
+  const pending = [];
+  const kv = k.kv;
+  const deps = { kv, tz: TZ, now: () => NOW, signIn: async () => ({}), storeFor: () => k.store, waitUntil: (p) => pending.push(p) };
+  const post = (body) => handleKobo(new Request("https://c.example/kobo/api/action", { method: "POST", headers: { Authorization: "Bearer " + k.key, "Content-Type": "application/json" }, body: JSON.stringify(body) }), deps).then((r) => r.json());
+  const v = await post({ action: "basculer", list_id: "main" });
+  assert.deepEqual([v.changed, v.lists[0].running, v.lists[0].active.title], [true, true, "Mails"], "la réponse montre déjà le résultat");
+  assert.equal(pending.length, 1, "l'écriture continue après la réponse");
+  // modification faite ailleurs avant que l'écriture n'ait lieu : gardée
+  k.store.doc = C.commitStamp(state(k.store), C.addTask(state(k.store), "main", { title: "Ajout téléphone" }), NOW, "tel");
+  await Promise.all(pending);
+  const after = state(k.store);
+  assert.deepEqual([C.isRunning(after, "main"), titles(k.store)], [true, ["Mails", "Rapport", "Ajout téléphone"]]);
+  // rien à faire (« ajouter » sans titre) : pas d'écriture programmée
+  const n = pending.length;
+  const none = await post({ action: "ajouter", list_id: "main", title: "  " });
+  assert.deepEqual([none.changed, pending.length], [false, n]);
+});
+
 test("liseuse : vue d'une liste en retard sous une heure limite, file limitée à 8 tâches", () => {
   let s = C.createState();
   for (let i = 0; i < 12; i++) s = C.addTask(s, "main", { title: "T" + i, minutes: 10 });

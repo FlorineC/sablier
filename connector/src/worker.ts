@@ -87,7 +87,7 @@ const apiHandler = {
 };
 
 const defaultHandler = {
-  async fetch(request: Request, env: Env) {
+  async fetch(request: Request, env: Env, ctx?: { waitUntil(p: Promise<unknown>): void }) {
     const url = new URL(request.url);
     if (url.pathname === "/authorize") return authorize(request, env);
     if (url.pathname === "/") return messagePage("Connecteur Sablier", "Ajoute l'adresse " + url.origin + "/mcp comme connecteur personnalisé dans Claude. En cas de souci de connexion : " + url.origin + "/verification", 200);
@@ -99,6 +99,7 @@ const defaultHandler = {
       storeFor: (account) => firestoreStore(cfg, account.uid, () => idTokenFor(cfg, account)),
       now: () => Date.now(),
       tz: env.TZ_NAME || "Europe/Paris",
+      waitUntil: ctx ? (p) => ctx.waitUntil(p) : undefined,
     });
     if (kobo) return kobo;
     return new Response("Not found", { status: 404 });

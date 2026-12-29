@@ -38,6 +38,8 @@ export interface KoboDeps {
   storeFor(account: AccountProps): Store;
   now(): number;
   tz: string;
+  /** Laisse une écriture se terminer après la réponse (Workers : ctx.waitUntil). Absent : on attend. */
+  waitUntil?(work: Promise<unknown>): void;
 }
 
 interface Pairing {
@@ -245,7 +247,7 @@ export async function handleKobo(request: Request, deps: KoboDeps): Promise<Resp
       if (!ACTIONS.includes(action)) return fail(400, "action_inconnue", `Action inconnue : ${action}.`);
       const now = deps.now(), tz = deps.tz;
       let missing = false;
-      const r = await store.update((raw) => {
+      const change = (raw: unknown) => {
         const cur = raw ? C.normalizeState(raw) : C.createState();
         const list = C.getList(cur, String(body.list_id ?? "")) || C.currentList(cur);
         if (!list) {
@@ -255,7 +257,19 @@ export async function handleKobo(request: Request, deps: KoboDeps): Promise<Resp
         const next = applyAction(cur, action, list, body, now);
         if (next === cur) return null;
         return finalizeChange(cur, next, { now, writer: WRITER, toLocalMs: (d, hhmm) => (d ? dateAt(d, hhmm, tz) : todayAt(now, hhmm, tz)) });
-      });
+      };
+      if (deps.waitUntil) {
+        // Comme l'appli : on répond tout de suite avec le résultat calculé, l'écriture (la partie lente,
+        // plusieurs secondes avec un gros document) se termine après la réponse. Elle relit et recalcule,
+        // donc une modification faite ailleurs entre-temps n'est pas écrasée.
+        const before = await store.read();
+        const after = change(before);
+        if (missing) return fail(404, "liste_introuvable", "Liste introuvable.");
+        if (!after) return json({ changed: false, ...koboView(before ? C.normalizeState(before) : C.createState(), now, tz), server_ms: Date.now() - started });
+        deps.waitUntil(store.update(change).catch((e) => console.warn("Sablier liseuse : écriture échouée", e instanceof Error ? e.message : e)));
+        return json({ changed: true, ...koboView(C.normalizeState(after), now, tz), server_ms: Date.now() - started });
+      }
+      const r = await store.update(change);
       if (missing) return fail(404, "liste_introuvable", "Liste introuvable.");
       const s = r.after ? C.normalizeState(r.after) : await load();
       return json({ changed: r.changed, ...koboView(s, now, tz), server_ms: Date.now() - started });

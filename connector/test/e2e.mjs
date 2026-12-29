@@ -236,6 +236,14 @@ test("liseuse : appairage par code puis état et action, dans le vrai Worker (KV
   const after = await (await post("/kobo/api/action", { action: "ajouter", list_id: view.lists[0].id, title: "Depuis la liseuse 5m" }, key)).json();
   assert.equal(after.changed, true);
   assert.ok(after.lists[0].queue.some((t) => t.title === "Depuis la liseuse" && t.minutes === 5));
+  // l'écriture se termine après la réponse (waitUntil) : relue ensuite, elle est bien là
+  let written = false;
+  for (let i = 0; i < 20 && !written; i++) {
+    await new Promise((r) => setTimeout(r, 250));
+    const again = await (await fetch(BASE + "/kobo/api/etat", { headers: { authorization: "Bearer " + key } })).json();
+    written = again.lists[0].queue.some((t) => t.title === "Depuis la liseuse");
+  }
+  assert.ok(written, "écriture terminée après la réponse");
   assert.equal((await fetch(BASE + "/kobo/api/etat", { headers: { authorization: "Bearer faux" } })).status, 401);
 });
 
