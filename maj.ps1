@@ -10,7 +10,8 @@
        ou connecté en débogage sans fil (le script propose de le connecter s'il n'en trouve pas) ;
     6. connecteur : npm ci, tests puis wrangler deploy. Sa configuration (connector\wrangler.jsonc) n'est jamais
        écrasée ; si elle a encore les valeurs d'exemple, le script la remplit avec toi, et en garde une copie
-       de secours hors du dépôt (%LOCALAPPDATA%\Sablier\wrangler.jsonc) qu'il remet si besoin.
+       de secours hors du dépôt (%LOCALAPPDATA%\Sablier\wrangler.jsonc) qu'il remet si besoin ;
+    7. liseuse : si une Kobo avec KOReader est branchée, copie le plugin Sablier dans KOReader.
 
   Usage (dans le dossier du dépôt) :  .\maj.cmd            tout faire
                                       .\maj.cmd -Simulation montrer ce qui serait fait, sans rien changer
@@ -297,6 +298,25 @@ if (-not $SansConnecteur) {
   if (-not $SansTests) { Lancer $conn "npm.cmd" @("test") }  # types du connecteur + ses tests
   Lancer $conn $npx @("wrangler", "deploy")
   Info "Vérifie <adresse du connecteur>/verification si besoin."
+}
+
+# ---------------------------------------------------------------- 7. liseuse (plugin KOReader)
+$plugin = Join-Path $repo "kobo\sablier.koplugin"
+$kobo = Get-Volume -ErrorAction SilentlyContinue | Where-Object { $_.FileSystemLabel -eq "KOBOeReader" -and $_.DriveLetter } | Select-Object -First 1
+if ($kobo -and (Test-Path $plugin)) {
+  Etape "Liseuse (plugin KOReader)"
+  $plugins = "$($kobo.DriveLetter):\.adds\koreader\plugins"
+  if (-not (Test-Path $plugins)) { Info "Kobo branchée, mais KOReader n'y est pas installé ($plugins introuvable) : rien copié." }
+  else {
+    $dest = Join-Path $plugins "sablier.koplugin"
+    # config.lua déjà sur la liseuse (adresse du connecteur) : gardé
+    $roboKobo = @($plugin, $dest, "/MIR", "/NFL", "/NDL", "/NJH", "/NP", "/XF", "config.lua")
+    if ($Simulation) { $roboKobo += "/L" }
+    & robocopy @roboKobo | Out-Host
+    if ($LASTEXITCODE -ge 8) { Stop-Maj "copie du plugin sur la liseuse impossible (robocopy $LASTEXITCODE)." }
+    if (-not $Simulation -and -not (Test-Path (Join-Path $dest "config.lua"))) { Copy-Item (Join-Path $plugin "config.lua") $dest }
+    Info "Plugin Sablier copié sur la liseuse. Éjecte-la, puis dans KOReader : menu Outils > Sablier."
+  }
 }
 
 Write-Host ""

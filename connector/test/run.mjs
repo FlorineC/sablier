@@ -7,6 +7,8 @@ import { todayAt, nextAt, fmtTime } from "../src/time.ts";
 import { runTool, TOOLS } from "../src/tools.ts";
 import { handleRpc, handleMcpHttp, TOOLS as ALL_TOOLS } from "../src/mcp.ts";
 import { runDayTool } from "../src/days.ts";
+import { handleKobo, koboView } from "../src/kobo.ts";
+import { FirebaseError } from "../src/firebase.ts";
 
 C.registerEmojiData(JSON.parse(fs.readFileSync(new URL("../../docs/vendor/emoji-fr.json", import.meta.url), "utf8")));
 const tests = [];
@@ -548,6 +550,115 @@ test("dépôt : aucun texte en forme de clé Google (alerte « secret » de GitH
   };
   walk("");
   assert.deepEqual(hits, []);
+});
+
+// ---------------------------------------------------------------- liseuse (plugin KOReader)
+function memKv() {
+  const m = new Map();
+  return { m, async get(k) { return m.has(k) ? m.get(k) : null; }, async put(k, v) { m.set(k, v); }, async delete(k) { m.delete(k); } };
+}
+function koboSetup(initial) {
+  const kv = memKv(), store = memStore(initial);
+  let now = NOW;
+  const deps = {
+    kv, tz: TZ, now: () => now,
+    signIn: async (email, password) => { if (password !== "bon") throw new FirebaseError("AUTH", "E-mail ou mot de passe incorrect."); return { uid: "u1", email, refreshToken: "R1" }; },
+    storeFor: (acc) => { assert.equal(acc.uid, "u1"); return store; },
+  };
+  const req = (path, { method = "GET", body, key, form } = {}) => {
+    const headers = {};
+    if (key) headers.Authorization = "Bearer " + key;
+    let b;
+    if (form) { b = new URLSearchParams(form); headers["Content-Type"] = "application/x-www-form-urlencoded"; }
+    else if (body) { b = JSON.stringify(body); headers["Content-Type"] = "application/json"; }
+    return handleKobo(new Request("https://c.example" + path, { method, headers, body: b }), deps);
+  };
+  return { kv, store, req, tick: (ms) => { now += ms; } };
+}
+async function koboPaired(initial) {
+  const k = koboSetup(initial);
+  const { code, secret } = await (await k.req("/kobo/api/appairer", { method: "POST" })).json();
+  await k.req("/kobo", { method: "POST", form: { code, email: "a@b.fr", password: "bon" } });
+  const { key } = await (await k.req("/kobo/api/appairer/attendre", { method: "POST", body: { code, secret } })).json();
+  return { ...k, key };
+}
+
+test("liseuse : appairage par code (mauvais mot de passe, attente, clé donnée une seule fois, oubli)", async () => {
+  const k = koboSetup();
+  assert.equal(await k.req("/autre"), null, "les autres adresses ne sont pas pour la liseuse");
+  const start = await (await k.req("/kobo/api/appairer", { method: "POST" })).json();
+  assert.match(start.code, /^\d{6}$/);
+  assert.equal(start.url, "https://c.example/kobo");
+  const wait = () => k.req("/kobo/api/appairer/attendre", { method: "POST", body: { code: start.code, secret: start.secret } }).then((r) => r.json());
+  assert.deepEqual(await wait(), { pending: true });
+  assert.equal((await k.req("/kobo/api/appairer/attendre", { method: "POST", body: { code: start.code, secret: "faux" } })).status, 404, "le secret du plugin est exigé");
+  const page = await k.req("/kobo?code=" + start.code);
+  assert.match(await page.text(), new RegExp(`value="${start.code}"`));
+  const refused = await k.req("/kobo", { method: "POST", form: { code: start.code, email: "a@b.fr", password: "faux" } });
+  assert.match(await refused.text(), /mot de passe incorrect/);
+  assert.match(await (await k.req("/kobo", { method: "POST", form: { code: "000000", email: "a@b.fr", password: "bon" } })).text(), /Code inconnu ou expiré/);
+  assert.match(await (await k.req("/kobo", { method: "POST", form: { code: start.code.slice(0, 3) + " " + start.code.slice(3), email: "a@b.fr", password: "bon" } })).text(), /Liseuse connectée/, "le code peut être tapé avec une espace");
+  const { key } = await wait();
+  assert.match(key, /^[0-9a-f]{48}$/);
+  assert.equal((await k.req("/kobo/api/appairer/attendre", { method: "POST", body: { code: start.code, secret: start.secret } })).status, 404, "clé donnée une seule fois");
+  assert.ok(![...k.kv.m.values()].some((v) => v.includes(key)), "seule l'empreinte de la clé est gardée");
+  assert.ok(![...k.kv.m.values()].some((v) => v.includes("bon")), "le mot de passe n'est pas gardé");
+  assert.equal((await k.req("/kobo/api/etat", { key })).status, 200);
+  assert.equal((await k.req("/kobo/api/etat", { key: "autre" })).status, 401);
+  assert.equal((await k.req("/kobo/api/etat")).status, 401);
+  await k.req("/kobo/api/oublier", { method: "POST", key });
+  assert.equal((await k.req("/kobo/api/etat", { key })).status, 401, "liseuse oubliée");
+});
+
+test("liseuse : état prêt à afficher, actions (basculer, terminer, passer, ajouter, ouvrir), écritures datées « kobo »", async () => {
+  let s = C.createState();
+  for (const [t, m] of [["Mails", 20], ["Rapport", 30], ["Appel", 10]]) s = C.addTask(s, "main", { title: t, minutes: m });
+  s = C.createList(s, "Maison");
+  s = C.addTask(s, s.lists[1].id, { title: "Linge", minutes: 15 });
+  s = C.setCurrentList(s, "main");
+  const k = await koboPaired(s);
+  const act = (action, extra = {}) => k.req("/kobo/api/action", { method: "POST", key: k.key, body: { action, list_id: "main", ...extra } }).then((r) => r.json());
+  let v = await (await k.req("/kobo/api/etat", { key: k.key })).json();
+  assert.equal(v.now, "14:00");
+  assert.deepEqual(v.lists.map((l) => [l.name, l.open]), [["Ma liste", true], ["Maison", false]]);
+  assert.equal(v.lists[0].active, null);
+  assert.deepEqual(v.lists[0].queue.map((t) => [t.title, t.start, t.end]), [["Mails", "14:00", "14:20"], ["Rapport", "14:20", "14:50"], ["Appel", "14:50", "15:00"]]);
+  v = await act("basculer");
+  assert.equal(v.changed, true);
+  assert.deepEqual([v.lists[0].running, v.lists[0].active.title, v.lists[0].active.end], [true, "Mails", "14:20"]);
+  assert.deepEqual(v.lists[0].queue.map((t) => t.title), ["Rapport", "Appel"]);
+  k.tick(5 * 60000);
+  v = await act("basculer"); // pause
+  assert.deepEqual([v.lists[0].running, v.lists[0].active.remaining_sec], [false, 15 * 60]);
+  v = await act("terminer");
+  assert.deepEqual([v.lists[0].active.title, v.lists[0].running], ["Rapport", false]);
+  v = await act("passer");
+  assert.deepEqual(v.lists[0].active.title, "Appel");
+  v = await act("ajouter", { title: "Courses 25m" });
+  assert.deepEqual(v.lists[0].queue.map((t) => [t.title, t.minutes]).at(-1), ["Courses", 25]);
+  v = await act("ouvrir", { list_id: v.lists[1].id });
+  assert.deepEqual(v.lists.map((l) => l.open), [false, true]);
+  const st = C.normalizeState(k.store.doc);
+  assert.equal(st.writer, "kobo");
+  assert.deepEqual(st.done.map((d) => d.title), ["Mails"]);
+  // rien à faire : pas d'écriture
+  const writes = k.store.writes;
+  v = await act("terminer", { list_id: st.lists[1].id }); // « Maison » n'a pas de tâche en cours
+  assert.equal(v.changed, false);
+  assert.equal(k.store.writes, writes);
+  assert.equal((await k.req("/kobo/api/action", { method: "POST", key: k.key, body: { action: "supprimer" } })).status, 400);
+});
+
+test("liseuse : vue d'une liste en retard sous une heure limite, file limitée à 8 tâches", () => {
+  let s = C.createState();
+  for (let i = 0; i < 12; i++) s = C.addTask(s, "main", { title: "T" + i, minutes: 10 });
+  s = C.setListFinishBy(s, "main", NOW + 30 * 60000);
+  s = C.startTask(s, "main", null, NOW);
+  const v = koboView(s, NOW, TZ).lists[0];
+  assert.equal(v.finish_by, "14:30");
+  assert.equal(v.queue.length, 8);
+  assert.equal(v.more, 3);
+  assert.equal(v.active.title, "T0");
 });
 
 // `npm ci` (utilisé par maj.cmd) refuse un package-lock.json qui ne correspond pas à package.json.

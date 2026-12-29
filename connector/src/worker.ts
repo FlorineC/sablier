@@ -1,7 +1,8 @@
 // Connecteur MCP « Sablier » pour Claude, sur Cloudflare Workers.
 //  - /authorize : page de connexion (compte Sablier = Firebase e-mail/mot de passe) et autorisation ;
 //  - /token, /register, /.well-known/* : serveur OAuth 2.1 (bibliothèque de Cloudflare) ;
-//  - /mcp : le serveur MCP, protégé par jeton ; il lit et écrit le document Firestore de l'utilisatrice.
+//  - /mcp : le serveur MCP, protégé par jeton ; il lit et écrit le document Firestore de l'utilisatrice ;
+//  - /kobo, /kobo/api/* : Sablier sur liseuse (plugin KOReader), voir kobo.ts.
 import { OAuthProvider, AuthorizationError, CimdFetchError } from "@cloudflare/workers-oauth-provider";
 import * as C from "../../src/domain/index.ts";
 import emojiData from "../../docs/vendor/emoji-fr.json";
@@ -9,6 +10,8 @@ import { firebaseConfig, signIn, idTokenFor, firestoreStore, FirebaseError, self
 import type { AccountProps, Env, SignedIn } from "./firebase.ts";
 import type { EmojiRow } from "../../src/domain/emoji.ts";
 import { handleMcpHttp } from "./mcp.ts";
+import { handleKobo } from "./kobo.ts";
+import type { Kv } from "./kobo.ts";
 import { loginPage, messagePage, checkPage } from "./page.ts";
 
 C.registerEmojiData(emojiData as EmojiRow[]);
@@ -89,6 +92,15 @@ const defaultHandler = {
     if (url.pathname === "/authorize") return authorize(request, env);
     if (url.pathname === "/") return messagePage("Connecteur Sablier", "Ajoute l'adresse " + url.origin + "/mcp comme connecteur personnalisé dans Claude. En cas de souci de connexion : " + url.origin + "/verification", 200);
     if (url.pathname === "/verification") return checkPage(await selfCheck(env, url.origin));
+    const cfg = firebaseConfig(env);
+    const kobo = await handleKobo(request, {
+      kv: env.OAUTH_KV as Kv,
+      signIn: (email, password) => signIn(cfg, email, password),
+      storeFor: (account) => firestoreStore(cfg, account.uid, () => idTokenFor(cfg, account)),
+      now: () => Date.now(),
+      tz: env.TZ_NAME || "Europe/Paris",
+    });
+    if (kobo) return kobo;
     return new Response("Not found", { status: 404 });
   },
 };

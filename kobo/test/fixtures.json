@@ -1,0 +1,513 @@
+{
+ "idle": {
+  "now": "14:00",
+  "lists": [
+   {
+    "id": "main",
+    "name": "Ma liste",
+    "open": true,
+    "running": false,
+    "active": null,
+    "queue": [
+     {
+      "id": "zzrz5jps4gwjw2",
+      "title": "Mails",
+      "emoji": "📧",
+      "minutes": 20,
+      "remaining_sec": 1200,
+      "start": "14:00",
+      "end": "14:20"
+     },
+     {
+      "id": "3kwvx5ps4gzztv",
+      "title": "Rapport CII",
+      "emoji": "📝",
+      "minutes": 30,
+      "remaining_sec": 1800,
+      "start": "14:20",
+      "end": "14:50"
+     },
+     {
+      "id": "2zsxkips4h1azy",
+      "title": "Appel kiné",
+      "emoji": "📞",
+      "minutes": 10,
+      "remaining_sec": 600,
+      "start": "14:50",
+      "end": "15:00"
+     },
+     {
+      "id": "14x9hgps4h1y9s",
+      "title": "Piano",
+      "emoji": "🎹",
+      "minutes": 25,
+      "remaining_sec": 1500,
+      "start": "15:00",
+      "end": "15:25"
+     },
+     {
+      "id": "sb3gvqps4h1wep",
+      "title": "Linge",
+      "emoji": "🧺",
+      "minutes": 15,
+      "remaining_sec": 900,
+      "start": "15:25",
+      "end": "15:40"
+     },
+     {
+      "id": "ncnbwmps4h19n2",
+      "title": "Courses",
+      "emoji": "🛒",
+      "minutes": 40,
+      "remaining_sec": 2400,
+      "start": "15:40",
+      "end": "16:20"
+     },
+     {
+      "id": "vka2c1ps4h1s96",
+      "title": "Film Cinépride",
+      "emoji": "📌",
+      "minutes": 90,
+      "remaining_sec": 5400,
+      "start": "16:20",
+      "end": "17:50"
+     }
+    ],
+    "more": 0,
+    "finish_by": null,
+    "late": false,
+    "end": "17:50"
+   },
+   {
+    "id": "cubuhnps4h1zvu",
+    "name": "Maison",
+    "open": false,
+    "running": false,
+    "active": null,
+    "queue": [
+     {
+      "id": "6vgyg9ps4h1wez",
+      "title": "Ménage",
+      "emoji": "🧹",
+      "minutes": 30,
+      "remaining_sec": 1800,
+      "start": "14:00",
+      "end": "14:30"
+     }
+    ],
+    "more": 0,
+    "finish_by": null,
+    "late": false,
+    "end": "14:30"
+   }
+  ]
+ },
+ "running": {
+  "now": "14:05",
+  "lists": [
+   {
+    "id": "main",
+    "name": "Ma liste",
+    "open": true,
+    "running": true,
+    "active": {
+     "id": "zzrz5jps4gwjw2",
+     "title": "Mails",
+     "emoji": "📧",
+     "minutes": 20,
+     "remaining_sec": 900,
+     "start": "14:05",
+     "end": "14:20"
+    },
+    "queue": [
+     {
+      "id": "3kwvx5ps4gzztv",
+      "title": "Rapport CII",
+      "emoji": "📝",
+      "minutes": 30,
+      "remaining_sec": 1800,
+      "start": "14:20",
+      "end": "14:50"
+     },
+     {
+      "id": "2zsxkips4h1azy",
+      "title": "Appel kiné",
+      "emoji": "📞",
+      "minutes": 10,
+      "remaining_sec": 600,
+      "start": "14:50",
+      "end": "15:00"
+     },
+     {
+      "id": "14x9hgps4h1y9s",
+      "title": "Piano",
+      "emoji": "🎹",
+      "minutes": 25,
+      "remaining_sec": 1500,
+      "start": "15:00",
+      "end": "15:25"
+     },
+     {
+      "id": "sb3gvqps4h1wep",
+      "title": "Linge",
+      "emoji": "🧺",
+      "minutes": 15,
+      "remaining_sec": 900,
+      "start": "15:25",
+      "end": "15:40"
+     },
+     {
+      "id": "ncnbwmps4h19n2",
+      "title": "Courses",
+      "emoji": "🛒",
+      "minutes": 40,
+      "remaining_sec": 2400,
+      "start": "15:40",
+      "end": "16:20"
+     },
+     {
+      "id": "vka2c1ps4h1s96",
+      "title": "Film Cinépride",
+      "emoji": "📌",
+      "minutes": 90,
+      "remaining_sec": 5400,
+      "start": "16:20",
+      "end": "17:50"
+     }
+    ],
+    "more": 0,
+    "finish_by": null,
+    "late": false,
+    "end": "17:50"
+   },
+   {
+    "id": "cubuhnps4h1zvu",
+    "name": "Maison",
+    "open": false,
+    "running": false,
+    "active": null,
+    "queue": [
+     {
+      "id": "6vgyg9ps4h1wez",
+      "title": "Ménage",
+      "emoji": "🧹",
+      "minutes": 30,
+      "remaining_sec": 1800,
+      "start": "14:05",
+      "end": "14:35"
+     }
+    ],
+    "more": 0,
+    "finish_by": null,
+    "late": false,
+    "end": "14:35"
+   }
+  ]
+ },
+ "paused": {
+  "now": "14:06",
+  "lists": [
+   {
+    "id": "main",
+    "name": "Ma liste",
+    "open": true,
+    "running": false,
+    "active": {
+     "id": "zzrz5jps4gwjw2",
+     "title": "Mails",
+     "emoji": "📧",
+     "minutes": 20,
+     "remaining_sec": 900,
+     "start": "14:06",
+     "end": "14:21"
+    },
+    "queue": [
+     {
+      "id": "3kwvx5ps4gzztv",
+      "title": "Rapport CII",
+      "emoji": "📝",
+      "minutes": 30,
+      "remaining_sec": 1800,
+      "start": "14:21",
+      "end": "14:51"
+     },
+     {
+      "id": "2zsxkips4h1azy",
+      "title": "Appel kiné",
+      "emoji": "📞",
+      "minutes": 10,
+      "remaining_sec": 600,
+      "start": "14:51",
+      "end": "15:01"
+     },
+     {
+      "id": "14x9hgps4h1y9s",
+      "title": "Piano",
+      "emoji": "🎹",
+      "minutes": 25,
+      "remaining_sec": 1500,
+      "start": "15:01",
+      "end": "15:26"
+     },
+     {
+      "id": "sb3gvqps4h1wep",
+      "title": "Linge",
+      "emoji": "🧺",
+      "minutes": 15,
+      "remaining_sec": 900,
+      "start": "15:26",
+      "end": "15:41"
+     },
+     {
+      "id": "ncnbwmps4h19n2",
+      "title": "Courses",
+      "emoji": "🛒",
+      "minutes": 40,
+      "remaining_sec": 2400,
+      "start": "15:41",
+      "end": "16:21"
+     },
+     {
+      "id": "vka2c1ps4h1s96",
+      "title": "Film Cinépride",
+      "emoji": "📌",
+      "minutes": 90,
+      "remaining_sec": 5400,
+      "start": "16:21",
+      "end": "17:51"
+     }
+    ],
+    "more": 0,
+    "finish_by": null,
+    "late": false,
+    "end": "17:51"
+   },
+   {
+    "id": "cubuhnps4h1zvu",
+    "name": "Maison",
+    "open": false,
+    "running": false,
+    "active": null,
+    "queue": [
+     {
+      "id": "6vgyg9ps4h1wez",
+      "title": "Ménage",
+      "emoji": "🧹",
+      "minutes": 30,
+      "remaining_sec": 1800,
+      "start": "14:06",
+      "end": "14:36"
+     }
+    ],
+    "more": 0,
+    "finish_by": null,
+    "late": false,
+    "end": "14:36"
+   }
+  ]
+ },
+ "over": {
+  "now": "14:25",
+  "lists": [
+   {
+    "id": "main",
+    "name": "Ma liste",
+    "open": true,
+    "running": true,
+    "active": {
+     "id": "zzrz5jps4gwjw2",
+     "title": "Mails",
+     "emoji": "📧",
+     "minutes": 20,
+     "remaining_sec": -300,
+     "start": "14:25",
+     "end": "14:25"
+    },
+    "queue": [
+     {
+      "id": "3kwvx5ps4gzztv",
+      "title": "Rapport CII",
+      "emoji": "📝",
+      "minutes": 30,
+      "remaining_sec": 1800,
+      "start": "14:25",
+      "end": "14:55"
+     },
+     {
+      "id": "2zsxkips4h1azy",
+      "title": "Appel kiné",
+      "emoji": "📞",
+      "minutes": 10,
+      "remaining_sec": 600,
+      "start": "14:55",
+      "end": "15:05"
+     },
+     {
+      "id": "14x9hgps4h1y9s",
+      "title": "Piano",
+      "emoji": "🎹",
+      "minutes": 25,
+      "remaining_sec": 1500,
+      "start": "15:05",
+      "end": "15:30"
+     },
+     {
+      "id": "sb3gvqps4h1wep",
+      "title": "Linge",
+      "emoji": "🧺",
+      "minutes": 15,
+      "remaining_sec": 900,
+      "start": "15:30",
+      "end": "15:45"
+     },
+     {
+      "id": "ncnbwmps4h19n2",
+      "title": "Courses",
+      "emoji": "🛒",
+      "minutes": 40,
+      "remaining_sec": 2400,
+      "start": "15:45",
+      "end": "16:25"
+     },
+     {
+      "id": "vka2c1ps4h1s96",
+      "title": "Film Cinépride",
+      "emoji": "📌",
+      "minutes": 90,
+      "remaining_sec": 5400,
+      "start": "16:25",
+      "end": "17:55"
+     }
+    ],
+    "more": 0,
+    "finish_by": null,
+    "late": false,
+    "end": "17:55"
+   },
+   {
+    "id": "cubuhnps4h1zvu",
+    "name": "Maison",
+    "open": false,
+    "running": false,
+    "active": null,
+    "queue": [
+     {
+      "id": "6vgyg9ps4h1wez",
+      "title": "Ménage",
+      "emoji": "🧹",
+      "minutes": 30,
+      "remaining_sec": 1800,
+      "start": "14:25",
+      "end": "14:55"
+     }
+    ],
+    "more": 0,
+    "finish_by": null,
+    "late": false,
+    "end": "14:55"
+   }
+  ]
+ },
+ "late": {
+  "now": "15:10",
+  "lists": [
+   {
+    "id": "main",
+    "name": "Ma liste",
+    "open": true,
+    "running": true,
+    "active": {
+     "id": "zzrz5jps4gwjw2",
+     "title": "Mails",
+     "emoji": "📧",
+     "minutes": 20,
+     "remaining_sec": -3886,
+     "start": "15:10",
+     "end": "15:10"
+    },
+    "queue": [
+     {
+      "id": "3kwvx5ps4gzztv",
+      "title": "Rapport CII",
+      "emoji": "📝",
+      "minutes": 30,
+      "remaining_sec": 1800,
+      "start": "15:10",
+      "end": "15:40"
+     },
+     {
+      "id": "2zsxkips4h1azy",
+      "title": "Appel kiné",
+      "emoji": "📞",
+      "minutes": 10,
+      "remaining_sec": 600,
+      "start": "15:40",
+      "end": "15:50"
+     },
+     {
+      "id": "14x9hgps4h1y9s",
+      "title": "Piano",
+      "emoji": "🎹",
+      "minutes": 25,
+      "remaining_sec": 1500,
+      "start": "15:50",
+      "end": "16:15"
+     },
+     {
+      "id": "sb3gvqps4h1wep",
+      "title": "Linge",
+      "emoji": "🧺",
+      "minutes": 15,
+      "remaining_sec": 900,
+      "start": "16:15",
+      "end": "16:30"
+     },
+     {
+      "id": "ncnbwmps4h19n2",
+      "title": "Courses",
+      "emoji": "🛒",
+      "minutes": 40,
+      "remaining_sec": 2400,
+      "start": "16:30",
+      "end": "17:10"
+     },
+     {
+      "id": "vka2c1ps4h1s96",
+      "title": "Film Cinépride",
+      "emoji": "📌",
+      "minutes": 90,
+      "remaining_sec": 5400,
+      "start": "17:10",
+      "end": "18:40"
+     }
+    ],
+    "more": 0,
+    "finish_by": "15:00",
+    "late": true,
+    "end": "18:40"
+   },
+   {
+    "id": "cubuhnps4h1zvu",
+    "name": "Maison",
+    "open": false,
+    "running": false,
+    "active": null,
+    "queue": [
+     {
+      "id": "6vgyg9ps4h1wez",
+      "title": "Ménage",
+      "emoji": "🧹",
+      "minutes": 30,
+      "remaining_sec": 1800,
+      "start": "15:10",
+      "end": "15:40"
+     }
+    ],
+    "more": 0,
+    "finish_by": null,
+    "late": false,
+    "end": "15:40"
+   }
+  ]
+ }
+}

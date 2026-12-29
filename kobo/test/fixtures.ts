@@ -1,0 +1,20 @@
+// Vues de l'API liseuse calculées par le vrai code (connector/src/kobo.ts), pour tester le plugin : node ../../scripts/run-ts.mjs fixtures.ts
+import * as C from "../../src/domain/index.ts";
+import { koboView } from "../../connector/src/kobo.ts";
+import fs from "node:fs";
+const NOW = Date.UTC(2026, 11, 29, 13, 0, 0), TZ = "Europe/Paris";
+let s = C.createState();
+for (const [t, m] of [["Mails", 20], ["Rapport CII", 30], ["Appel kiné", 10], ["Piano", 25], ["Linge", 15], ["Courses", 40], ["Film Cinépride", 90]] as const) s = C.addTask(s, "main", { title: t, minutes: m });
+s = C.createList(s, "Maison");
+s = C.addTask(s, s.lists[1].id, { title: "Ménage", minutes: 30 });
+s = C.setCurrentList(s, "main");
+const out: Record<string, unknown> = { idle: koboView(s, NOW, TZ) };
+s = C.startTask(s, "main", null, NOW);
+out.running = koboView(s, NOW + 5 * 60000, TZ);
+const paused = C.pauseTask(s, "main", NOW + 5 * 60000);
+out.paused = koboView(paused, NOW + 6 * 60000, TZ);
+out.over = koboView(s, NOW + 25 * 60000, TZ);
+let late = C.setListFinishBy(s, "main", NOW + 60 * 60000);
+out.late = koboView(late, NOW + 70 * 60000, TZ);
+fs.writeFileSync(new URL("./fixtures.json", import.meta.url), JSON.stringify(out, null, 1));
+console.log(Object.keys(out));

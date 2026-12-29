@@ -221,6 +221,24 @@ test("jeton invalide refusé ; rafraîchissement du jeton", async () => {
   assert.match(r.result.content[0].text, /Emails/);
 });
 
+test("liseuse : appairage par code puis état et action, dans le vrai Worker (KV, Firestore)", async () => {
+  const post = (path, body, key) => fetch(BASE + path, { method: "POST", headers: { "content-type": "application/json", ...(key ? { authorization: "Bearer " + key } : {}) }, body: JSON.stringify(body || {}) });
+  const start = await (await post("/kobo/api/appairer")).json();
+  assert.match(start.code, /^\d{6}$/);
+  assert.deepEqual(await (await post("/kobo/api/appairer/attendre", start)).json(), { pending: true });
+  const page = await fetch(BASE + "/kobo", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ code: start.code, email: "florine@exemple.fr", password: "secret123" }) });
+  assert.match(await page.text(), /Liseuse connectée/);
+  const { key } = await (await post("/kobo/api/appairer/attendre", start)).json();
+  assert.ok(key);
+  const view = await (await fetch(BASE + "/kobo/api/etat", { headers: { authorization: "Bearer " + key } })).json();
+  assert.ok(view.lists[0].queue.some((t) => t.title === "Emails"), "les tâches ajoutées par Claude sont visibles");
+  const after = await (await post("/kobo/api/action", { action: "ajouter", list_id: view.lists[0].id, title: "Depuis la liseuse 5m" }, key)).json();
+  assert.equal(after.changed, true);
+  assert.ok(after.lists[0].queue.some((t) => t.title === "Depuis la liseuse" && t.minutes === 5));
+  assert.equal((await fetch(BASE + "/kobo/api/etat", { headers: { authorization: "Bearer faux" } })).status, 401);
+});
+
 let failed = 0;
 try {
   for (const t of tests) {
