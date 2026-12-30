@@ -122,11 +122,32 @@ export interface Routine {
   timing?: RoutineTiming;
 }
 
+/** Grandes catégories du planning (une couleur chacune). */
+export const AGENDA_KINDS = ["routine", "work", "study", "sport", "music", "film", "chores", "outing", "free", "pet", "other"] as const;
+export type AgendaKind = (typeof AGENDA_KINDS)[number];
+
+/** Un bloc du planning en grosse maille. `end` peut valoir « 24:00 ». */
+export interface AgendaBlock {
+  start: HHMM;
+  end: HHMM;
+  title: string;
+  kind: AgendaKind;
+  note?: string;
+}
+
+/** Un jour du planning ; `id` est sa date (la synchro fusionne donc jour par jour). */
+export interface AgendaDay {
+  id: IsoDate;
+  /** Précision sur la journée : « télétravail », « repos »… */
+  label?: string;
+  blocks: AgendaBlock[];
+}
+
 export const THEMES = ["auto", "light", "dark"] as const;
 export const CLOCK_STYLES = ["ring", "pie", "digital"] as const;
 export const SOUNDS = ["chime", "bell", "bowl", "marimba", "harp"] as const;
 export const ROUTINE_INSERTS = ["bottom", "top"] as const;
-export const STYLES = ["modern", "skeuo", "brutal", "game"] as const;
+export const STYLES = ["modern", "skeuo", "brutal"] as const;
 /** Intensité des couleurs du style Rétro : douces, ou vives comme Retroma. */
 export const TINTS = ["soft", "vivid"] as const;
 export const WARN_PERCENTS = [0, 10, 20, 25, 33, 50] as const;
@@ -167,6 +188,8 @@ export interface AppState {
   trash: RemovedTask[];
   requests: RequestLog[];
   routines: Routine[];
+  /** Planning en grosse maille, trié par date. */
+  agenda: AgendaDay[];
   settings: Settings;
   /** Version de l'état : instant de la dernière modification, strictement croissant (voir sync). */
   updatedAtMs: Ms;

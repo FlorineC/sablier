@@ -27,11 +27,21 @@ export function showToast(message: string, undo: AppState | null = null): void {
   $("toastMsg").textContent = message;
   $("toastUndo").hidden = !undo;
   $("toast").hidden = false;
+  hideToastLater(undo ? 6000 : 5000);
+}
+
+/** Le bandeau s'en va après `ms`, mais pas tant que le focus est dedans (« Annuler » au clavier). */
+function hideToastLater(ms: number): void {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
-    $("toast").hidden = true;
+    const toast = $("toast");
+    if (toast.contains(document.activeElement)) {
+      hideToastLater(ms);
+      return;
+    }
+    toast.hidden = true;
     undoState = null;
-  }, undo ? 6000 : 5000);
+  }, ms);
 }
 
 /** « Liste terminée ! » avec des confettis aux couleurs de l'harmonie. */

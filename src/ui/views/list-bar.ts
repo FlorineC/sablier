@@ -16,7 +16,7 @@ function renderListBar(): void {
   $("listBar").innerHTML = state()
     .lists.map(
       (l) =>
-        `<button class="list-chip" role="listitem" data-list="${esc(l.id)}" aria-pressed="${l.id === id}"><span class="dot" aria-hidden="true"></span>` +
+        `<button class="list-chip" data-list="${esc(l.id)}" aria-pressed="${l.id === id}"><span class="dot" aria-hidden="true"></span>` +
         `<span class="chip-main"><span class="chip-name">${esc(l.name)}</span><span class="chip-sub"></span></span><span class="chip-time"></span></button>`,
     )
     .join("");

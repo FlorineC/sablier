@@ -26,7 +26,7 @@ export function openTaskSheet(id: string, { emoji = false }: { emoji?: boolean }
       selected: t.emoji,
       choose: (e) => {
         chosenEmoji = e;
-        setEmoji($("tsEmojiPreview"), e, $input("tsTitle").value);
+        setEmoji($("tsEmojiPreview"), e);
         markSelected(e);
       },
       auto: () => D.emojiFor(state(), $input("tsTitle").value),
@@ -38,7 +38,7 @@ export function openTaskSheet(id: string, { emoji = false }: { emoji?: boolean }
   $input("tsFinishBy").value = D.isFiniteNumber(t.finishByMs) ? D.fmtClock(t.finishByMs) : "";
   $<HTMLTextAreaElement>("tsNotes").value = t.notes || "";
   $input("tsPlannedStart").value = t.plannedStart || "";
-  setEmoji($("tsEmojiPreview"), t.emoji, t.title);
+  setEmoji($("tsEmojiPreview"), t.emoji);
   void loadEmojiData().then(() => {
     if (taskId === id) refreshAfterLoad(t.emoji);
   });

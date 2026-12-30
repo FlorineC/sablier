@@ -33,7 +33,7 @@ function taskCard(t: Task, i: number, n: number, firstMovable: number): string {
   </div>
   <div class="task-body">
     <div class="task-row">
-      <button type="button" class="task-emoji" data-action="emoji" title="Changer l'emoji" aria-label="Changer l'emoji (position ${i + 2})">${emojiHTML(t.emoji, t.title)}</button>
+      <button type="button" class="task-emoji" data-action="emoji" title="Changer l'emoji" aria-label="Changer l'emoji (position ${i + 2})">${emojiHTML(t.emoji)}</button>
       <div class="task-main">
         <input class="task-title" data-field="title" value="${esc(t.title)}" aria-label="Titre">
         <div class="task-meta">
@@ -79,6 +79,20 @@ function insertRow(t: Task): string {
 </form></li>`;
 }
 
+/** Le bouton de la file qui a le focus au clavier (à la souris, Espace doit rester la pause du minuteur). */
+function keyboardButton(el: HTMLElement): { id: string; action: string } | null {
+  const b = document.activeElement as HTMLElement | null;
+  const id = b && el.contains(b) && b.matches("button[data-action]:focus-visible") && b.closest<HTMLElement>(".task-card")?.dataset.id;
+  return id ? { id, action: b.dataset.action! } : null;
+}
+
+/** Une fois la file refaite, le focus revient sur le même bouton de la même tâche (en bout de liste, le bouton opposé). */
+function refocus(el: HTMLElement, { id, action }: { id: string; action: string }): void {
+  const button = (a: string) => el.querySelector<HTMLButtonElement>(`.task-card[data-id="${CSS.escape(id)}"] [data-action="${a}"]:not([disabled])`);
+  const opposite = action === "bottom" ? "top" : "up";
+  (button(action) || (action === "down" || action === "bottom" ? button(opposite) : null))?.focus();
+}
+
 export function renderQueue(): void {
   const el = $("taskList");
   const ae = document.activeElement as HTMLInputElement | null;
@@ -102,7 +116,9 @@ export function renderQueue(): void {
     if (t.id === insertAfter) parts.push(insertRow(t));
   });
   if (D.isFiniteNumber(l.finishByMs) && tasks.length) parts.push(milestoneItem(l, null, l.finishByMs));
+  const focused = keyboardButton(el);
   el.innerHTML = parts.join("");
+  if (focused) refocus(el, focused);
   const ins = el.querySelector<HTMLInputElement>(".insert-row input");
   if (ins) {
     ins.value = typed;

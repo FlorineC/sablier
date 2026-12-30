@@ -15,12 +15,13 @@
  *    l'avait modifiée : une suppression l'emporte (les tâches d'hier ne reviennent pas) ;
  *  - une tâche créée d'un côté est gardée, à sa place ; l'ordre est celui du côté qui a réordonné ;
  *  - une liste créée d'un côté est gardée ; supprimée d'un côté et modifiée de l'autre : gardée ;
- *  - routines, « Plus tard », réglages : mêmes règles ; terminées, journal, requêtes : réunis.
+ *  - routines, planning (jour par jour), « Plus tard », réglages : mêmes règles ; terminées, journal, requêtes : réunis.
  */
 import type { AppState, Ms, TaskList } from "./types.ts";
 import { HISTORY_MAX } from "./types.ts";
 import { normalizeState } from "./normalize.ts";
 import { REQUESTS_MAX, TRASH_MAX, compactHistory } from "./history.ts";
+import { sortAgenda } from "./agenda.ts";
 import { sameData } from "./util.ts";
 
 /** Version suivante : maintenant, mais toujours après `prevMs`. */
@@ -244,11 +245,13 @@ export function mergeStates(local: AppState, remote: AppState, base: AppState | 
   const later = mergeItems(local.later, remote.later, B ? B.later : null, known, ignore).filter((t) => !inLists.has(t.id) && !doneIds.has(t.id) && !removed.has(t.id));
   const routineIds = new Set([...remote.routines, ...(B ? B.routines : [])].map((x) => x.id));
   const routines = mergeItems(local.routines, remote.routines, B ? B.routines : null, routineIds, ignore);
+  const agendaIds = new Set([...remote.agenda, ...(B ? B.agenda : [])].map((x) => x.id));
+  const agenda = sortAgenda(mergeItems(local.agenda, remote.agenda, B ? B.agenda : null, agendaIds, ignore));
   const settings = mergeFields(local.settings, remote.settings, B ? B.settings : undefined, ignore);
   const trash = unionBy(remote.trash || [], local.trash || [], (t) => t.id + "@" + t.deletedAtMs, (t) => t.deletedAtMs, TRASH_MAX);
   const requests = unionBy(remote.requests || [], local.requests || [], (x) => x.id, (x) => x.atMs, REQUESTS_MAX);
 
-  const merged: AppState = { ...remote, lists, later, done, trash, requests, routines, settings };
+  const merged: AppState = { ...remote, lists, later, done, trash, requests, routines, agenda, settings };
   // la liste ouverte est la même sur tous les appareils : celle choisie en dernier (ici si on en a changé)
   const exists = (id: string) => lists.some((l) => l.id === id);
   const switchedHere = !B || local.currentListId !== B.currentListId;

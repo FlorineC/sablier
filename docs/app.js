@@ -1,10 +1,11 @@
 // src/domain/types.ts
 var SOURCE_KINDS = ["routine", "clickup", "cinepride", "goal", "calendar", "manual"];
+var AGENDA_KINDS = ["routine", "work", "study", "sport", "music", "film", "chores", "outing", "free", "pet", "other"];
 var THEMES = ["auto", "light", "dark"];
 var CLOCK_STYLES = ["ring", "pie", "digital"];
 var SOUNDS = ["chime", "bell", "bowl", "marimba", "harp"];
 var ROUTINE_INSERTS = ["bottom", "top"];
-var STYLES = ["modern", "skeuo", "brutal", "game"];
+var STYLES = ["modern", "skeuo", "brutal"];
 var TINTS = ["soft", "vivid"];
 var WARN_PERCENTS = [0, 10, 20, 25, 33, 50];
 var ACCENT_HEX = {
@@ -84,8 +85,8 @@ function parseDuration(input) {
   return null;
 }
 var TRAILING_DURATION = /\s+(\d+(?:[.,]\d+)?\s*h(?:\s*\d+\s*(?:m|mn|min|mins|minutes?)?)?|\d+\s*(?:m|mn|min|mins|minutes?|')|\d+)$/i;
-function parseQuickAdd(text) {
-  const raw = String(text ?? "").trim();
+function parseQuickAdd(text2) {
+  const raw = String(text2 ?? "").trim();
   const m = raw.match(TRAILING_DURATION);
   if (m && m.index !== void 0) {
     const title = raw.slice(0, m.index).trim();
@@ -216,7 +217,6 @@ var DICTIONARY = [
   [["echecs", "echec"], "\u265F\uFE0F"],
   [["drag", "maquillage", "costume", "perruque"], "\u{1F484}"]
 ];
-var DICTIONARY_EMOJIS = [...new Set(DICTIONARY.map(([, e]) => e))];
 var escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 var PREFIX_STEMS = /* @__PURE__ */ new Set(["appel", "admin", "copro", "muscu", "retro", "kine", "visio", "doc", "impot", "debug", "devel"]);
 var COMPILED = DICTIONARY.flatMap(
@@ -241,9 +241,9 @@ function registerEmojiData(data2) {
 var singular = (w) => w.length > 4 && /[sx]$/.test(w) ? w.slice(0, -1) : w;
 function searchIndex(norm) {
   if (!emojiIndex) return null;
-  const words2 = [...new Set(norm.split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOP_WORDS.has(w) && !/^\d+$/.test(w)))];
+  const words = [...new Set(norm.split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOP_WORDS.has(w) && !/^\d+$/.test(w)))];
   let best = null;
-  for (const word of words2) {
+  for (const word of words) {
     const forms = [.../* @__PURE__ */ new Set([word, singular(word)])];
     for (const row2 of emojiIndex) {
       let score = 99;
@@ -283,11 +283,11 @@ function searchEmoji(data2, query) {
   const scored = [];
   data2.forEach((row2, i) => {
     const label = normalizeText(row2[1]), tags = normalizeText(row2[2]);
-    const words2 = label.split(/\s+/), tagWords = tags.split(/\s+/);
+    const words = label.split(/\s+/), tagWords = tags.split(/\s+/);
     let score = -1;
     if (label === q) score = 0;
     else if (label.startsWith(q)) score = 1;
-    else if (words2.some((w) => w.startsWith(q))) score = 2;
+    else if (words.some((w) => w.startsWith(q))) score = 2;
     else if (tagWords.some((w) => w.startsWith(q))) score = 3;
     else if (label.includes(q) || tags.includes(q)) score = 4;
     if (score >= 0) scored.push([score, i, row2]);
@@ -370,6 +370,7 @@ function createState() {
     trash: [],
     requests: [],
     routines: [],
+    agenda: [],
     settings: { ...DEFAULT_SETTINGS },
     updatedAtMs: 0,
     history: [],
@@ -1157,13 +1158,13 @@ function saveListAsRoutine(state2, listId, name) {
   return createRoutine(state2, name, l.tasks.map(({ title, emoji, minutes }) => ({ title, emoji, minutes })));
 }
 var freshTasks = (r) => r.items.map((it) => ({ id: newId(), emoji: it.emoji, title: it.title, minutes: it.minutes, spentSec: 0 }));
-function loadRoutine(state2, routineId2, listId, mode2 = "replace") {
+function loadRoutine(state2, routineId2, listId, mode3 = "replace") {
   const r = state2.routines.find((x) => x.id === routineId2);
   if (!r || !getList(state2, listId)) return state2;
   return produce(state2, (s) => {
     const list = getList(s, listId);
-    if (mode2 === "append") list.tasks = list.tasks.concat(freshTasks(r));
-    else if (mode2 === "top") list.tasks.splice(list.active ? 1 : 0, 0, ...freshTasks(r));
+    if (mode3 === "append") list.tasks = list.tasks.concat(freshTasks(r));
+    else if (mode3 === "top") list.tasks.splice(list.active ? 1 : 0, 0, ...freshTasks(r));
     else {
       list.tasks = freshTasks(r);
       list.active = null;
@@ -1191,11 +1192,64 @@ function routineWindow(routine) {
   const totalMin = routine.items.reduce((a, it) => a + Math.round(it.minutes), 0);
   const [h, m] = routine.timing.time.split(":").map(Number);
   const base = h * 60 + m;
-  const fmt = (x) => {
+  const fmt2 = (x) => {
     const v = (x % 1440 + 1440) % 1440;
     return `${pad2(Math.floor(v / 60))}:${pad2(v % 60)}`;
   };
-  return routine.timing.mode === "start" ? { start: fmt(base), end: fmt(base + totalMin), totalMin } : { start: fmt(base - totalMin), end: fmt(base), totalMin };
+  return routine.timing.mode === "start" ? { start: fmt2(base), end: fmt2(base + totalMin), totalMin } : { start: fmt2(base - totalMin), end: fmt2(base), totalMin };
+}
+
+// src/domain/agenda.ts
+var AGENDA_BLOCKS_MAX = 30;
+var AGENDA_TITLE_MAX = 60;
+var AGENDA_NOTE_MAX = 120;
+var AGENDA_LABEL_MAX = 24;
+var DEFAULT_FROM = 8;
+var DEFAULT_TO = 20;
+function addDays(date, n) {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+function weekOf(date) {
+  const weekday = ((/* @__PURE__ */ new Date(date + "T12:00:00Z")).getUTCDay() + 6) % 7;
+  return Array.from({ length: 7 }, (_, i) => addDays(date, i - weekday));
+}
+function localIsoDate(ms) {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+var minutesOfDay = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+var normalizeEnd = (v) => String(v ?? "").trim() === "24:00" ? "24:00" : normalizeHHMM(v);
+function hoursShown(days) {
+  const blocks = days.flatMap((d) => d.blocks);
+  return {
+    from: Math.min(DEFAULT_FROM, ...blocks.map((b) => Math.floor(minutesOfDay(b.start) / 60))),
+    to: Math.max(DEFAULT_TO, ...blocks.map((b) => Math.ceil(minutesOfDay(b.end) / 60)))
+  };
+}
+var agendaDay = (state2, date) => state2.agenda.find((d) => d.id === date) || null;
+var byStart = (a, b) => minutesOfDay(a.start) - minutesOfDay(b.start);
+var byDate = (a, b) => a.id.localeCompare(b.id);
+var sortAgenda = (days) => [...days].sort(byDate);
+var text = (v, max) => String(v ?? "").trim().slice(0, max);
+function normalizeBlock(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const start = normalizeHHMM(raw.start), end = normalizeEnd(raw.end), title = text(raw.title, AGENDA_TITLE_MAX);
+  if (!start || !end || !title || minutesOfDay(end) <= minutesOfDay(start)) return null;
+  const kind = AGENDA_KINDS.includes(raw.kind) ? raw.kind : "other";
+  const note = text(raw.note, AGENDA_NOTE_MAX);
+  return { start, end, title, kind, ...note ? { note } : {} };
+}
+function normalizeAgenda(raw) {
+  const days = /* @__PURE__ */ new Map();
+  for (const r of Array.isArray(raw) ? raw : []) {
+    if (!r || typeof r !== "object" || !isIsoDate(r.id) || days.has(r.id)) continue;
+    const blocks = (Array.isArray(r.blocks) ? r.blocks : []).map(normalizeBlock).filter((b) => !!b).slice(0, AGENDA_BLOCKS_MAX);
+    if (!blocks.length) continue;
+    const label = text(r.label, AGENDA_LABEL_MAX);
+    days.set(r.id, { id: r.id, ...label ? { label } : {}, blocks: blocks.sort(byStart) });
+  }
+  return sortAgenda([...days.values()]);
 }
 
 // src/domain/alerts.ts
@@ -1433,16 +1487,17 @@ function normalizeState(raw) {
     if (timing) out.timing = timing;
     return out;
   }).filter((r) => r.items.length > 0);
+  s.agenda = normalizeAgenda(raw.agenda);
   s.settings = normalizeSettings(raw.settings);
   s.updatedAtMs = isFiniteNumber(raw.updatedAtMs) ? raw.updatedAtMs : 0;
   s.history = Array.isArray(raw.history) ? raw.history.filter((x) => typeof x === "string").slice(0, HISTORY_MAX) : [];
   s.writer = typeof raw.writer === "string" ? raw.writer : null;
   return s;
 }
-function importData(text) {
+function importData(text2) {
   let raw;
   try {
-    raw = JSON.parse(String(text ?? ""));
+    raw = JSON.parse(String(text2 ?? ""));
   } catch {
     return null;
   }
@@ -1618,10 +1673,12 @@ function mergeStates(local, remote, base, now2, writer) {
   const later = mergeItems(local.later, remote.later, B ? B.later : null, known, ignore).filter((t2) => !inLists.has(t2.id) && !doneIds.has(t2.id) && !removed.has(t2.id));
   const routineIds = new Set([...remote.routines, ...B ? B.routines : []].map((x) => x.id));
   const routines = mergeItems(local.routines, remote.routines, B ? B.routines : null, routineIds, ignore);
+  const agendaIds = new Set([...remote.agenda, ...B ? B.agenda : []].map((x) => x.id));
+  const agenda = sortAgenda(mergeItems(local.agenda, remote.agenda, B ? B.agenda : null, agendaIds, ignore));
   const settings = mergeFields(local.settings, remote.settings, B ? B.settings : void 0, ignore);
   const trash = unionBy(remote.trash || [], local.trash || [], (t2) => t2.id + "@" + t2.deletedAtMs, (t2) => t2.deletedAtMs, TRASH_MAX);
   const requests = unionBy(remote.requests || [], local.requests || [], (x) => x.id, (x) => x.atMs, REQUESTS_MAX);
-  const merged = { ...remote, lists, later, done, trash, requests, routines, settings };
+  const merged = { ...remote, lists, later, done, trash, requests, routines, agenda, settings };
   const exists2 = (id) => lists.some((l) => l.id === id);
   const switchedHere = !B || local.currentListId !== B.currentListId;
   merged.currentListId = switchedHere && exists2(local.currentListId) ? local.currentListId : exists2(remote.currentListId) ? remote.currentListId : exists2(local.currentListId) ? local.currentListId : lists[0].id;
@@ -2157,7 +2214,10 @@ var KEYS = {
   /** Appli Android : notification « minuteur en cours » (on/off). */
   ongoing: "sablier.ongoing",
   /** Appli Android : alarmes de toutes les tâches, ou seulement de celles lancées ici. */
-  alarmScope: "sablier.alarmScope"
+  agendaMode: "sablier.agendaMode",
+  alarmScope: "sablier.alarmScope",
+  /** Apparence affichée, relue par index.html avant le premier affichage. */
+  look: "sablier.look"
 };
 function read(key) {
   try {
@@ -2233,6 +2293,15 @@ var ongoingEnabled = () => read(KEYS.ongoing) !== "off";
 var setOngoingEnabled = (on) => write(KEYS.ongoing, on ? "on" : "off");
 var alarmScope = () => read(KEYS.alarmScope) || "all";
 var setAlarmScope = (scope) => write(KEYS.alarmScope, scope);
+var agendaMode = () => read(KEYS.agendaMode) === "day" ? "day" : "week";
+var setAgendaMode = (mode3) => write(KEYS.agendaMode, mode3);
+var savedLook = null;
+function saveLook(look) {
+  const json = JSON.stringify(look);
+  if (json === savedLook) return;
+  savedLook = json;
+  write(KEYS.look, json);
+}
 
 // src/infrastructure/android.ts
 function notifications() {
@@ -2272,8 +2341,8 @@ function cleanDelivered(ln, state2) {
   deliveredKey = key;
   queue = queue.then(async () => {
     try {
-      const { notifications: shown } = await ln.getDeliveredNotifications();
-      const stale = (shown || []).filter((n) => !(n.extra && live.includes(n.extra.taskId)));
+      const { notifications: shown2 } = await ln.getDeliveredNotifications();
+      const stale = (shown2 || []).filter((n) => !(n.extra && live.includes(n.extra.taskId)));
       if (stale.length) await ln.removeDeliveredNotifications({ notifications: stale });
     } catch {
     }
@@ -2372,15 +2441,15 @@ var fmtSpent = (sec) => sec < 60 ? `${Math.floor(sec)} s` : fmtDuration(Math.rou
 var setText = (el, txt) => {
   if (el.textContent !== txt) el.textContent = txt;
 };
-function linkify(text) {
-  return esc(text).replace(/https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]]/g, (u) => {
+function linkify(text2) {
+  return esc(text2).replace(/https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]]/g, (u) => {
     const bare = u.replace(/^https?:\/\//, "");
     const label = bare.length > 34 ? bare.split("/")[0] + "/\u2026" : bare;
     return `<a href="${u}" target="_blank" rel="noopener noreferrer" title="${u}">${label}</a>`;
   });
 }
-function setNotes(el, text) {
-  const key = text || "";
+function setNotes(el, text2) {
+  const key = text2 || "";
   if (el.dataset.key === key) return;
   el.dataset.key = key;
   el.innerHTML = key ? linkify(key) : "";
@@ -2420,11 +2489,19 @@ function showToast(message, undo = null) {
   $("toastMsg").textContent = message;
   $("toastUndo").hidden = !undo;
   $("toast").hidden = false;
+  hideToastLater(undo ? 6e3 : 5e3);
+}
+function hideToastLater(ms) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
-    $("toast").hidden = true;
+    const toast = $("toast");
+    if (toast.contains(document.activeElement)) {
+      hideToastLater(ms);
+      return;
+    }
+    toast.hidden = true;
     undoState = null;
-  }, undo ? 6e3 : 5e3);
+  }, ms);
 }
 function celebrate(listName, settings) {
   const box = $("celebrate");
@@ -2456,7 +2533,7 @@ function flashTimeUp() {
 }
 
 // src/ui/app.ts
-var VIEWS = ["list", "later", "done", "routines", "routine-edit", "settings", "focus"];
+var VIEWS = ["list", "agenda", "later", "done", "routines", "routine-edit", "settings", "focus"];
 var app = {
   store: void 0,
   sync: void 0,
@@ -2531,6 +2608,7 @@ var ICONS = {
   chevL: ["M15 6l-6 6 6 6"],
   chevR: ["M9 6l6 6-6 6"],
   list: ["M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"],
+  calendar: ["M4 6h16v14H4zM4 10.5h16M8.5 3v5M15.5 3v5M10 10.5V20"],
   done: ["M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM8 12.5l2.8 2.8L16 9.5"],
   repeat: ["M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"],
   settings: ["M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4"],
@@ -2596,216 +2674,15 @@ function setDial(path, remainingSec2) {
   path.setAttribute("data-frac", String(Math.round(f * 1e4) / 1e4));
 }
 
-// src/ui/game-icons.ts
-var GAME_ICONS = {
-  mail: '<rect class="f-w" x="6" y="12" width="36" height="25" rx="5"/><path class="ln" d="M8 15l16 11 16-11"/><circle class="f-r" cx="24" cy="26" r="3.6"/><path class="hl" d="M10 16.5v-0"/>',
-  calendar: '<rect class="f-w" x="7" y="10" width="34" height="31" rx="6"/><path class="f-r" d="M7 16a6 6 0 0 1 6-6h22a6 6 0 0 1 6 6v3H7z"/><path class="ln" d="M16 6v7M32 6v7"/><rect class="f-y" x="26" y="26" width="8" height="8" rx="2"/><path class="ln" d="M14 26h5M14 33h5"/><path class="hl" d="M11 15.5h4"/>',
-  phone: '<rect class="f-b" x="13" y="4" width="22" height="40" rx="6"/><rect class="f-l" x="17" y="9" width="14" height="25" rx="2.5"/><circle class="f-w" cx="24" cy="39" r="2"/><path class="hl" d="M20 12.5v6"/>',
-  video: '<rect class="f-p" x="5" y="14" width="27" height="21" rx="6"/><path class="f-p" d="M32 21l10-6v19l-10-6z"/><circle class="f-r" cx="13" cy="21" r="2.6"/><path class="hl" d="M10 29h6"/>',
-  chart: '<rect class="f-w" x="6" y="7" width="36" height="27" rx="4"/><path class="ln" d="M16 34l-4 9M32 34l4 9"/><rect class="f-t" x="12" y="21" width="6" height="8" rx="1.5"/><rect class="f-y" x="21" y="15" width="6" height="14" rx="1.5"/><rect class="f-r" x="30" y="11" width="6" height="18" rx="1.5"/>',
-  laptop: '<rect class="f-d" x="10" y="9" width="28" height="21" rx="3.5"/><path class="f-s" d="M5 33h38l-3 6H8z"/><path class="ln f-none" d="M15 16l-3 3 3 3M20 23h6" style="stroke:var(--gi-g)"/><path class="hl" d="M14 13h5"/>',
-  palette: '<path class="f-c" d="M24 6C13 6 5 13.5 5 23.5S12.5 42 22 42c4 0 5-2.5 4-5s0-5 4-5h5c4.5 0 8-3 8-8C43 13 34.5 6 24 6z"/><circle class="f-r" cx="15" cy="20" r="3.4"/><circle class="f-y" cx="23" cy="14" r="3.4"/><circle class="f-b" cx="32" cy="17" r="3.4"/><circle class="f-g" cx="14" cy="30" r="3.4"/>',
-  pencil: '<rect class="f-w" x="9" y="7" width="24" height="32" rx="4"/><path class="ln" d="M14 15h12M14 21h12M14 27h7"/><path class="f-y" d="M37 16l5 5-15 15-6.5 1.5L22 31z"/><path class="f-k" d="M37 16l2.5-2.5a2.5 2.5 0 0 1 3.5 0l1.5 1.5a2.5 2.5 0 0 1 0 3.5L42 21z"/>',
-  book: '<path class="f-w" d="M24 12c-5-3-11-4-18-3v28c7-1 13 0 18 3 5-3 11-4 18-3V9c-7-1-13 0-18 3z"/><path class="ln" d="M24 12v28"/><path class="ln" d="M11 16c3.5-.3 6.5.2 9 1.3M11 22c3.5-.3 6.5.2 9 1.3M28 17.3c2.5-1.1 5.5-1.6 9-1.3"/><path class="f-b" d="M6 37c7-1 13 0 18 3 5-3 11-4 18-3v4c-7-1-13 0-18 3-5-3-11-4-18-3z"/>',
-  folder: '<path class="f-o" d="M5 14a4 4 0 0 1 4-4h9l4 4h17a4 4 0 0 1 4 4v18a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z"/><rect class="f-w" x="12" y="15" width="22" height="12" rx="2"/><path class="f-y" d="M5 21h38v15a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z"/><path class="hl" d="M9 25h6"/>',
-  money: '<rect class="f-g" x="5" y="11" width="30" height="19" rx="4"/><circle class="f-w ns" cx="20" cy="20.5" r="4.5"/><circle class="f-y" cx="32" cy="30" r="11"/><circle class="ln" cx="32" cy="30" r="6.5"/><path class="hl" d="M25.5 25a7.5 7.5 0 0 1 4-3.5"/>',
-  cap: '<path class="f-d" d="M24 9L3 18l21 9 21-9z"/><path class="f-d" d="M12 22v9c0 3 5 6 12 6s12-3 12-6v-9l-12 5z"/><path class="ln" d="M24 18l13 5v11" style="stroke:var(--gi-y)"/><circle class="f-y" cx="37" cy="36" r="2.6"/>',
-  broom: '<path class="ln" d="M36 5L24 24" style="stroke-width:5;stroke:var(--gi-line)"/><path class="ln" d="M36 5L24 24" style="stroke-width:2;stroke:var(--gi-n)"/><path class="f-y" d="M20 21l10 6-4 16c-6-1-14-6-17-12z"/><path class="f-r" d="M20 21l10 6-1.6 4.5-11-6.5z"/><path class="ln" d="M16 30l-3 4M21 33l-3 6M25.5 35l-2 7"/>',
-  laundry: '<rect class="f-w" x="8" y="5" width="32" height="38" rx="6"/><path class="ln" d="M8 13h32"/><circle class="f-r" cx="14" cy="9" r="1.6"/><circle class="f-s" cx="24" cy="28" r="10.5"/><path class="f-b" d="M14 30c3-2 6 1.5 10 0s7-2.5 10 0c-.5 5.5-5 9-10 9s-9.5-3.5-10-9z"/><path class="hl" d="M18 23a7.5 7.5 0 0 1 5-3.5"/>',
-  pan: '<path class="ln" d="M33 27h12" style="stroke-width:7"/><path class="ln" d="M33 27h12" style="stroke-width:3;stroke:var(--gi-n)"/><circle class="f-d" cx="19" cy="27" r="15"/><path class="f-w" d="M9 26c0-6 5-10 10-9.5 3.5.4 4 3 7.5 4.3s3.5 6 .5 8.5-5.5.8-8.5 3.6-7.5 2-9-1.6-.5-2.8-.5-5.3z"/><circle class="f-y" cx="18.5" cy="26.5" r="4.2"/><path class="hl" d="M8.5 19a12 12 0 0 1 5-4.5"/>',
-  plate: '<circle class="f-w" cx="24" cy="25" r="14"/><circle class="ln" cx="24" cy="25" r="9"/><path class="f-g" d="M18.5 23.5c2-4 7-5 10-2-3 3-7 4-10 2z"/><circle class="f-r" cx="27" cy="28.5" r="3"/><path class="ln" d="M4 8v7a3 3 0 0 0 6 0V8M7 8v34"/><path class="f-s" d="M44 8c-3.5 2-4.5 8-4.5 13H44v21"/>',
-  cart: '<path class="ln" d="M3 8h6l5 22h24"/><path class="f-b" d="M11 13h32l-4 13H14z"/><circle class="f-d" cx="17" cy="37" r="3.6"/><circle class="f-d" cx="35" cy="37" r="3.6"/><circle class="f-g" cx="21" cy="10" r="4.5"/><rect class="f-o" x="27" y="5" width="9" height="9" rx="2"/><path class="hl" d="M15 17h7"/>',
-  plant: '<path class="ln" d="M24 30V16"/><path class="f-g" d="M24 22c-1-8-7-12-15-11 0 8 6 12 15 11z"/><path class="f-t" d="M24 18c1-7 6-11 14-10 0 7-5 11-14 10z"/><path class="f-o" d="M11 29h26l-3 14H14z"/><path class="f-o" d="M9 26h30v5H9z"/><path class="hl" d="M14 34l1 5"/>',
-  wrench: '<path class="f-s" d="M30 5a9 9 0 0 0-8.5 12L6 32.5a3.5 3.5 0 0 0 5 5L26.5 22A9 9 0 0 0 38.5 13l-5.5 5-5-1-1-5 5-5.5A9 9 0 0 0 30 5z"/><path class="f-y" d="M33 29l9 9-4.5 4.5-9-9z"/><path class="f-s" d="M20 21l9 9-4 4-9-9z"/><circle class="f-w ns" cx="9" cy="35" r="1.4"/>',
-  paw: '<path class="f-n" d="M24 24c6 0 11 6 11 11 0 4-3 6-6 5.5-2.5-.4-3-1.5-5-1.5s-2.5 1.1-5 1.5c-3 .5-6-1.5-6-5.5 0-5 5-11 11-11z"/><ellipse class="f-n" cx="11" cy="21" rx="4" ry="5"/><ellipse class="f-n" cx="19" cy="12" rx="4" ry="5.3"/><ellipse class="f-n" cx="29" cy="12" rx="4" ry="5.3"/><ellipse class="f-n" cx="37" cy="21" rx="4" ry="5"/><path class="hl" d="M18 30a6 6 0 0 1 3-3"/>',
-  rabbit: '<path class="f-w" d="M15 22C11 14 11 5 15 4s7 8 7 16M33 22c4-8 4-17 0-18s-7 8-7 16"/><path class="f-k ns" d="M15.5 9c1-2.5 3-1 3.5 3l.5 6M32.5 9c-1-2.5-3-1-3.5 3l-.5 6"/><ellipse class="f-w" cx="24" cy="31" rx="15" ry="12.5"/><circle class="f-d ns" cx="18" cy="29" r="2"/><circle class="f-d ns" cx="30" cy="29" r="2"/><path class="f-k" d="M22 33.5h4l-2 2z"/><circle class="f-k ns" cx="13.5" cy="35" r="2.3" style="opacity:.6"/><circle class="f-k ns" cx="34.5" cy="35" r="2.3" style="opacity:.6"/>',
-  people: '<circle class="f-c" cx="16" cy="16" r="6"/><path class="f-b" d="M5 41c0-8 5-14 11-14s11 6 11 14z"/><circle class="f-c" cx="32" cy="18" r="5.5"/><path class="f-k" d="M22 41c0-7 4.5-12.5 10-12.5S42 34 42 41z"/><path class="f-r" d="M24 10c-2-3-6-1-4 2l4 3.5 4-3.5c2-3-2-5-4-2z"/>',
-  dumbbell: '<path class="f-s" d="M14 21h20v6H14z"/><rect class="f-r" x="6" y="12" width="8" height="24" rx="3"/><rect class="f-r" x="34" y="12" width="8" height="24" rx="3"/><rect class="f-d" x="2" y="17" width="4" height="14" rx="1.5"/><rect class="f-d" x="42" y="17" width="4" height="14" rx="1.5"/><path class="hl" d="M9 16v6"/>',
-  lotus: '<path class="f-k" d="M24 8c5 5 6 13 0 22-6-9-5-17 0-22z"/><path class="f-k" d="M9 16c6 0 12 5 15 14-9 1-15-5-15-14zM39 16c-6 0-12 5-15 14 9 1 15-5 15-14z"/><path class="f-p" d="M4 27c6-1 13 1 20 3-7 4-15 4-20-3zM44 27c-6-1-13 1-20 3 7 4 15 4 20-3z"/><path class="ln" d="M8 39c5-2 10 2 16 0s11-2 16 0" style="stroke:var(--gi-b)"/>',
-  health: '<path class="ln" d="M18 12V8a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v4"/><rect class="f-t" x="5" y="12" width="38" height="29" rx="6"/><path class="f-w" d="M20.5 18h7v6h6v7h-6v6h-7v-6h-6v-7h6z"/><path class="hl" d="M9 17v6"/>',
-  pill: '<g transform="rotate(-40 24 24)"><path class="f-r" d="M24 13H16a11 11 0 0 0 0 22h8z"/><path class="f-w" d="M24 13h8a11 11 0 0 1 0 22h-8z"/><path class="hl" d="M12 19.5a6 6 0 0 1 5-2.5"/></g>',
-  sleep: '<path class="f-n" d="M5 16v26M43 30v12"/><rect class="f-n" x="3" y="14" width="5" height="20" rx="2"/><path class="f-b" d="M8 28h35v8H8z"/><rect class="f-w" x="10" y="21" width="11" height="7" rx="3.5"/><path class="f-l" d="M21 24h18a4 4 0 0 1 4 4H21z"/><path class="ln" d="M28 6h7l-7 8h7M38 15h4l-4 4h4"/>',
-  coffee: '<path class="f-w" d="M8 17h26v13a9 9 0 0 1-9 9h-8a9 9 0 0 1-9-9z"/><path class="ln" d="M34 21h3a5 5 0 0 1 0 10h-3"/><path class="f-n ns" d="M10.5 20h21v4h-21z"/><path class="ln" d="M16 5c-2 2.5 2 4 0 7M24 5c-2 2.5 2 4 0 7" style="stroke:var(--gi-s)"/><path class="ln" d="M6 43h30"/>',
-  sneaker: '<path class="f-r" d="M4 31c0-6 2-14 6-17 3 3 8 4 11 3l4 7c5 1 15 3 18 8v3H4z"/><path class="f-w" d="M4 33h39v4a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z"/><path class="ln" d="M14 19l3 3M17 16l3 3" style="stroke:var(--gi-w)"/><path class="hl" d="M30 27h6"/>',
-  suitcase: '<path class="ln" d="M18 12V8a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v4"/><rect class="f-o" x="6" y="12" width="36" height="28" rx="6"/><path class="ln" d="M15 12v28M33 12v28"/><circle class="f-b ns" cx="24" cy="24" r="3.5"/><circle class="f-d" cx="12" cy="42" r="2"/><circle class="f-d" cx="36" cy="42" r="2"/>',
-  car: '<path class="f-r" d="M4 31v-5c0-2 1.5-3.5 3.5-4l5-1 5-7c1-1.4 2.5-2 4-2h8c2 0 3.5.8 4.5 2.4L38 21l4 1.5c1.3.6 2 1.8 2 3.2V31a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z"/><path class="f-l" d="M17 21l3.5-5c.5-.6 1-.9 1.8-.9H25V21zM28 21v-5.9h3c.8 0 1.4.3 1.8 1L36 21z"/><circle class="f-d" cx="14" cy="34" r="5"/><circle class="f-d" cx="34" cy="34" r="5"/><circle class="f-s ns" cx="14" cy="34" r="1.8"/><circle class="f-s ns" cx="34" cy="34" r="1.8"/>',
-  fuel: '<rect class="f-r" x="7" y="7" width="22" height="35" rx="4"/><rect class="f-w" x="11" y="12" width="14" height="9" rx="2"/><path class="ln" d="M4 42h28"/><path class="ln" d="M29 16h4a4 4 0 0 1 4 4v14a3 3 0 0 0 6 0V18l-4-5"/><path class="hl" d="M11 27v8"/>',
-  train: '<rect class="f-b" x="10" y="5" width="28" height="32" rx="8"/><rect class="f-l" x="14" y="10" width="20" height="11" rx="3"/><circle class="f-y" cx="17" cy="29" r="2.6"/><circle class="f-y" cx="31" cy="29" r="2.6"/><path class="ln" d="M15 37l-5 6M33 37l5 6M12 43h24"/>',
-  gift: '<rect class="f-r" x="7" y="19" width="34" height="23" rx="3"/><rect class="f-r" x="5" y="13" width="38" height="8" rx="3"/><path class="f-y" d="M21 13h6v29h-6z"/><path class="f-y" d="M24 13c-3-6-10-8-11-4s5 4 11 4zM24 13c3-6 10-8 11-4s-5 4-11 4z"/>',
-  balloon: '<path class="ln" d="M17 30c-1 4 2 6 0 13M32 33c1 3-2 6 0 10"/><ellipse class="f-k" cx="17" cy="17" rx="10" ry="12"/><ellipse class="f-y" cx="32" cy="21" rx="9" ry="11"/><path class="hl" d="M12 13a5 5 0 0 1 3-4M28 17a4 4 0 0 1 2.5-3.5"/>',
-  piano: '<rect class="f-d" x="4" y="12" width="40" height="27" rx="4"/><rect class="f-w" x="7" y="21" width="34" height="15" rx="1.5"/><path class="ln" d="M13.8 21v15M20.6 21v15M27.4 21v15M34.2 21v15"/><path class="f-d ns" d="M12 21h3.6v8H12zM18.8 21h3.6v8h-3.6zM32.4 21H36v8h-3.6z"/><path class="hl" d="M9 16.5h8"/>',
-  note: '<path class="f-p" d="M17 33a5 5 0 1 1-5-5h5zM39 29a5 5 0 1 1-5-5h5z"/><path class="ln" d="M17 33V12l22-5v22"/><path class="f-p" d="M17 12l22-5v6l-22 5z"/>',
-  box: '<path class="f-o" d="M6 16l18-8 18 8v20l-18 8-18-8z"/><path class="ln" d="M6 16l18 8 18-8M24 24v20"/><path class="f-y" d="M15 12l18 8v6l-4 2v-6L11 14z"/>',
-  bag: '<path class="ln" d="M17 18v-5a7 7 0 0 1 14 0v5"/><path class="f-k" d="M8 16h32l-2 25H10z"/><path class="ln" d="M17 18v3M31 18v3"/><path class="hl" d="M13 22l-.5 9"/>',
-  pawn: '<circle class="f-d" cx="24" cy="12" r="6"/><path class="f-d" d="M18 21h12l-2 4c3 5 4 9 4 12H16c0-3 1-7 4-12z"/><rect class="f-d" x="11" y="36" width="26" height="6" rx="2.5"/><path class="hl" d="M21 10a3 3 0 0 1 2-2" style="stroke-opacity:.9"/>',
-  lipstick: '<path class="f-r" d="M19 17V9c0-2 2-4 6-5 3 1 4 2 4 4v9z"/><rect class="f-y" x="17" y="17" width="14" height="6" rx="1.5"/><rect class="f-d" x="15" y="23" width="18" height="20" rx="3"/><path class="hl" d="M22 10v5"/>',
-  clapper: '<rect class="f-d" x="5" y="20" width="38" height="22" rx="4"/><path class="f-w" d="M5 13l36-7 1.2 6.5-36 7z"/><path class="ln" d="M12 11.5l4 6.5M21 9.7l4 6.5M30 8l4 6.5" /><path class="ln" d="M5 25h38" style="stroke:var(--gi-w)"/><path class="hl" d="M10 31v6"/>',
-  shower: '<path class="ln" d="M10 42V12a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v3"/><path class="f-s" d="M17 20a9 6 0 0 1 18 0z"/><path class="f-b" d="M19 26l-2 4M26 26v5M33 26l2 4M22 33l-1.5 4M30 33l1.5 4" style="stroke:var(--gi-b);stroke-width:3"/>',
-  toothbrush: '<path class="f-b" d="M8 41l20-20 4 4-20 20a2.8 2.8 0 0 1-4-4z"/><path class="f-w" d="M27 18l6-6 7 7-6 6z"/><path class="ln" d="M31 14l7 7M33.5 11.5l7 7" style="stroke-width:1.6"/><path class="f-t" d="M35 5c3 0 5 2 5 4-2 0-4 0-5-1z"/>',
-  trash: '<path class="f-g" d="M10 15h28l-3 27H13z"/><rect class="f-g" x="7" y="10" width="34" height="6" rx="2.5"/><path class="ln" d="M20 6h8v4"/><path class="ln" d="M19 21v15M24 21v15M29 21v15"/>',
-  water: '<path class="f-w" d="M11 8h26l-3 33H14z"/><path class="f-l" d="M12.4 21c4-2 8 2 12 0s8-2 11.2 0L34 41H14z"/><path class="hl" d="M16 26l1 10"/>',
-  gamepad: '<path class="f-p" d="M14 13h20c6 0 9 6 10 13s-1 12-5 12c-3 0-5-4-7-6H16c-2 2-4 6-7 6-4 0-6-5-5-12s4-13 10-13z"/><path class="ln" d="M15 20v8M11 24h8" style="stroke:var(--gi-w);stroke-width:3"/><circle class="f-y ns" cx="32" cy="21" r="2.4"/><circle class="f-r ns" cx="36.5" cy="25.5" r="2.4"/><circle class="f-g ns" cx="27.5" cy="25.5" r="2.4"/>',
-  bulb: '<path class="f-y" d="M24 5a13 13 0 0 0-8 23c1.5 1.3 2.5 3 2.5 5h11c0-2 1-3.7 2.5-5A13 13 0 0 0 24 5z"/><rect class="f-s" x="18" y="33" width="12" height="5" rx="1.5"/><path class="ln" d="M20 42h8"/><path class="hl" d="M17 15a8 8 0 0 1 5-4"/>',
-  clock: '<path class="f-r" d="M9 13a6 6 0 0 1 9-5zM39 13a6 6 0 0 0-9-5z"/><path class="ln" d="M14 40l-3 4M34 40l3 4"/><circle class="f-r" cx="24" cy="26" r="16"/><circle class="f-w" cx="24" cy="26" r="11.5"/><path class="ln" d="M24 19v7l5 3"/>',
-  sun: '<path class="ln" d="M24 3v5M24 40v5M3 24h5M40 24h5M9 9l3.5 3.5M35.5 35.5L39 39M9 39l3.5-3.5M35.5 12.5L39 9" style="stroke:var(--gi-o);stroke-width:3.4"/><circle class="f-y" cx="24" cy="24" r="10.5"/><path class="hl" d="M18.5 21a6 6 0 0 1 3.5-3.5"/>',
-  moon: '<path class="f-y" d="M30 6a17 17 0 1 0 12 25A14 14 0 0 1 30 6z"/><path class="f-w" d="M38 9l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1zM42 19l.7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7z" style="stroke-width:1.2"/><path class="hl" d="M13 20a12 12 0 0 1 5-6"/>',
-  heart: '<path class="f-r" d="M24 41C10 31 5 24 5 17a9.5 9.5 0 0 1 19-3 9.5 9.5 0 0 1 19 3c0 7-5 14-19 24z"/><path class="hl" d="M11 15.5a5 5 0 0 1 4-3"/>',
-  bubble: '<path class="f-w" d="M8 9h32a4 4 0 0 1 4 4v18a4 4 0 0 1-4 4H22l-9 7v-7H8a4 4 0 0 1-4-4V13a4 4 0 0 1 4-4z"/><circle class="f-b ns" cx="15" cy="22" r="2.6"/><circle class="f-b ns" cx="24" cy="22" r="2.6"/><circle class="f-b ns" cx="33" cy="22" r="2.6"/>',
-  house: '<path class="f-y" d="M9 22h30v19H9z"/><path class="f-r" d="M4 24L24 7l20 17-3.5 3L24 13 7.5 27z"/><rect class="f-b" x="20" y="29" width="8" height="12" rx="1.5"/><rect class="f-l" x="12" y="27" width="5" height="5" rx="1"/><rect class="f-l" x="31" y="27" width="5" height="5" rx="1"/>',
-  star: '<path class="f-y" d="M24 4l5.8 12.6 13.7 1.5-10.2 9.3 2.9 13.5L24 34l-12.2 6.9 2.9-13.5L4.5 18.1l13.7-1.5z"/><path class="hl" d="M18.5 21.5l2-1"/>',
-  pin: '<path class="ln" d="M24 30v14" style="stroke-width:3"/><path class="f-r" d="M15 5h18l-3 3v8c4 2 7 5 7 9H11c0-4 3-7 7-9V8z"/><path class="f-r" d="M11 25h26v5H11z"/><path class="hl" d="M20.5 10v5"/>',
-  bike: '<circle class="ln" cx="11" cy="31" r="8"/><circle class="ln" cx="37" cy="31" r="8"/><path class="ln" d="M11 31l8-14h13l5 14M19 17l6 14h-14M25 31l8-14M17 13h5M30 12h5" style="stroke:var(--gi-t);stroke-width:3.4"/><path class="ln" d="M19 17l6 14 8-14" style="stroke-width:1.2;stroke:var(--gi-line)"/>',
-  clipboard: '<rect class="f-n" x="8" y="7" width="32" height="37" rx="5"/><rect class="f-w" x="12" y="12" width="24" height="28" rx="2.5"/><rect class="f-s" x="17" y="4" width="14" height="7" rx="2.5"/><path class="ln" d="M17 26l4 4 9-9" style="stroke:var(--gi-g);stroke-width:3.4"/>'
-};
-var BY_EMOJI = {
-  mail: "\u{1F4E7} \u2709\uFE0F \u{1F4E8} \u{1F4E9} \u{1F4EC} \u{1F4EE} \u{1F4EA} \u{1F4EB} \u{1F4ED} \u{1F48C}",
-  calendar: "\u{1F5D3}\uFE0F \u{1F4C5} \u{1F4C6}",
-  phone: "\u{1F4DE} \u260E\uFE0F \u{1F4F1} \u{1F4F2} \u{1F4DF}",
-  video: "\u{1F4F9} \u{1F3A5} \u{1F4F7} \u{1F4F8} \u{1F4FC}",
-  chart: "\u{1F4CA} \u{1F4C8} \u{1F4C9} \u{1F5D2}\uFE0F",
-  laptop: "\u{1F4BB} \u{1F5A5}\uFE0F \u2328\uFE0F \u{1F5B1}\uFE0F \u{1F4BE} \u{1F4BF} \u{1F5A8}\uFE0F",
-  palette: "\u{1F3A8} \u{1F58C}\uFE0F \u{1F58D}\uFE0F \u{1F5BC}\uFE0F \u{1F9F5} \u{1F9F6} \u{1FAA1}",
-  pencil: "\u{1F4DD} \u270F\uFE0F \u270D\uFE0F \u{1F58A}\uFE0F \u{1F58B}\uFE0F \u{1F4C4} \u{1F4C3}",
-  book: "\u{1F4D6} \u{1F4DA} \u{1F4D5} \u{1F4D7} \u{1F4D8} \u{1F4D9} \u{1F4D3} \u{1F4D4} \u{1F4D2} \u{1F4F0} \u{1F5DE}\uFE0F",
-  folder: "\u{1F5C2}\uFE0F \u{1F4C1} \u{1F4C2} \u{1F5C3}\uFE0F \u{1F5C4}\uFE0F \u{1F4CB} \u{1F4C7}",
-  money: "\u{1F9FE} \u{1F4B0} \u{1F4B6} \u{1F4B5} \u{1F4B7} \u{1F4B4} \u{1F4B3} \u{1F3E6} \u{1FA99} \u{1F4B8} \u{1F3E7}",
-  cap: "\u{1F393} \u{1F3EB} \u{1F9D1}\u200D\u{1F393} \u{1F469}\u200D\u{1F393} \u{1F468}\u200D\u{1F393} \u{1F52C} \u{1F9EA} \u{1F9EE}",
-  broom: "\u{1F9F9} \u{1F9FD} \u{1F9FC} \u{1FAE7} \u{1FAA3} \u{1F9F4}",
-  laundry: "\u{1F9FA} \u{1F455} \u{1F45A} \u{1F454} \u{1F456} \u{1F9E6} \u{1F457}",
-  pan: "\u{1F373} \u{1F958} \u{1F372} \u{1FAD5} \u{1F52A} \u{1F944}",
-  plate: "\u{1F37D}\uFE0F \u{1F374} \u{1F957} \u{1F35D} \u{1F35C} \u{1F35B} \u{1F355} \u{1F96A} \u{1F32E} \u{1F371} \u{1F959} \u{1F354} \u{1F35E} \u{1F950} \u{1F9C0} \u{1F34E} \u{1F34F} \u{1F34C} \u{1F353} \u{1F955} \u{1F966} \u{1F345} \u{1F951} \u{1F370} \u{1F36A} \u{1F36B} \u{1F963}",
-  cart: "\u{1F6D2}",
-  plant: "\u{1F331} \u{1FAB4} \u{1F33F} \u{1F337} \u{1F33B} \u{1F333} \u{1F332} \u{1F340} \u{1F338} \u{1F33C} \u{1F339} \u{1F343} \u{1F33E} \u{1FABB}",
-  wrench: "\u{1F527} \u{1F528} \u{1F6E0}\uFE0F \u{1FA9B} \u{1FA9A} \u2699\uFE0F \u{1F529} \u{1F9F0} \u{1FA9C}",
-  paw: "\u{1F43E} \u{1F415} \u{1F436} \u{1F408} \u{1F431} \u{1F408}\u200D\u2B1B \u{1F9AE} \u{1F429} \u{1F439} \u{1F42D} \u{1F426} \u{1F41F} \u{1F420} \u{1F99C} \u{1F422}",
-  rabbit: "\u{1F430} \u{1F407}",
-  people: "\u{1F46A} \u{1F468}\u200D\u{1F469}\u200D\u{1F467} \u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466} \u{1F468}\u200D\u{1F469}\u200D\u{1F466} \u{1F469}\u200D\u{1F467} \u{1F468}\u200D\u{1F467} \u{1F46B} \u{1F46C} \u{1F46D} \u{1F9D1}\u200D\u{1F91D}\u200D\u{1F9D1} \u{1F465} \u{1F464} \u{1FAC2} \u{1F476} \u{1F9D2}",
-  dumbbell: "\u{1F3CB}\uFE0F \u{1F3CB}\uFE0F\u200D\u2640\uFE0F \u{1F3CB}\uFE0F\u200D\u2642\uFE0F \u{1F4AA} \u{1F938} \u{1F93E} \u26F9\uFE0F \u{1F3D0} \u26BD \u{1F3C0} \u{1F3BE} \u{1F3D3} \u{1F3F8} \u{1F94A} \u{1F9D7} \u{1F3CA} \u{1F93D}",
-  lotus: "\u{1F9D8} \u{1F9D8}\u200D\u2640\uFE0F \u{1F9D8}\u200D\u2642\uFE0F \u{1FAB7} \u{1F56F}\uFE0F \u{1F6C0}",
-  health: "\u{1FA7A} \u{1F3E5} \u{1F9B7} \u{1FA79} \u{1F489} \u{1FA7B} \u{1F9D1}\u200D\u2695\uFE0F \u{1F469}\u200D\u2695\uFE0F \u{1F468}\u200D\u2695\uFE0F \u{1FA7C}",
-  pill: "\u{1F48A}",
-  sleep: "\u{1F634} \u{1F6CF}\uFE0F \u{1F4A4} \u{1F6CC}",
-  coffee: "\u2615 \u{1F375} \u{1FAD6} \u{1F9CB}",
-  sneaker: "\u{1F6B6} \u{1F6B6}\u200D\u2640\uFE0F \u{1F6B6}\u200D\u2642\uFE0F \u{1F3C3} \u{1F3C3}\u200D\u2640\uFE0F \u{1F3C3}\u200D\u2642\uFE0F \u{1F45F} \u{1F97E}",
-  suitcase: "\u2708\uFE0F \u{1F9F3} \u{1F3D6}\uFE0F \u{1F3DD}\uFE0F \u{1F5FA}\uFE0F \u{1F6EB} \u{1F6EC} \u26F1\uFE0F \u{1F3D5}\uFE0F",
-  car: "\u{1F697} \u{1F699} \u{1F698} \u{1F695} \u{1F3CE}\uFE0F \u{1F690} \u{1F6FB} \u{1F50B} \u{1F17F}\uFE0F",
-  fuel: "\u26FD",
-  train: "\u{1F686} \u{1F684} \u{1F685} \u{1F687} \u{1F68C} \u{1F68B} \u{1F689} \u{1F68A} \u{1F68D} \u{1F68E} \u{1F688} \u{1F683}",
-  gift: "\u{1F381} \u{1F382} \u{1F9C1}",
-  balloon: "\u{1F388} \u{1F389} \u{1F973} \u{1F38A} \u{1FA85} \u{1F37E} \u{1F942}",
-  piano: "\u{1F3B9} \u{1F3BC}",
-  note: "\u{1F3B5} \u{1F3B6} \u{1F3B8} \u{1F3A7} \u{1F3A4} \u{1F3B7} \u{1F3BA} \u{1F941} \u{1F3BB} \u{1FA95} \u{1F4FB}",
-  box: "\u{1F4E6} \u{1F3F7}\uFE0F",
-  bag: "\u{1F6CD}\uFE0F \u{1F45C} \u{1F45B} \u{1F392}",
-  pawn: "\u265F\uFE0F \u265E \u265C \u265B \u265A",
-  lipstick: "\u{1F484} \u{1F485} \u{1F48B} \u{1F460} \u{1F451} \u{1FA9E} \u{1F483} \u{1F57A} \u{1F3AD}",
-  clapper: "\u{1F3AC} \u{1F39E}\uFE0F \u{1F37F} \u{1F4FD}\uFE0F \u{1F3A6} \u{1F39F}\uFE0F \u{1F3AB} \u{1F4FA}",
-  shower: "\u{1F6BF} \u{1F6C1}",
-  toothbrush: "\u{1FAA5}",
-  trash: "\u{1F5D1}\uFE0F \u267B\uFE0F",
-  water: "\u{1F4A7} \u{1F6B0} \u{1F964} \u{1F9C3} \u{1F95B} \u{1F376} \u{1FAD7}",
-  gamepad: "\u{1F3AE} \u{1F579}\uFE0F \u{1F3B2} \u{1F9E9} \u{1F0CF} \u{1F47E}",
-  bulb: "\u{1F4A1} \u{1F9E0} \u{1F914} \u{1F9D0} \u{1F50D} \u{1F50E}",
-  clock: "\u23F0 \u23F1\uFE0F \u23F2\uFE0F \u231B \u23F3 \u{1F550} \u{1F551} \u{1F552} \u{1F553} \u{1F554} \u{1F555} \u{1F556} \u{1F557} \u{1F558} \u{1F559} \u{1F55A} \u{1F55B}",
-  sun: "\u2600\uFE0F \u{1F305} \u{1F304} \u{1F31E} \u{1F324}\uFE0F \u26C5",
-  moon: "\u{1F319} \u{1F31C} \u{1F31B} \u{1F31A} \u{1F303}",
-  heart: "\u2764\uFE0F \u{1F9E1} \u{1F49B} \u{1F49A} \u{1F499} \u{1F49C} \u{1FA77} \u{1F90D} \u{1F495} \u{1F496} \u{1F497} \u{1F493} \u{1F49E} \u{1F970} \u{1F60D} \u{1F618}",
-  bubble: "\u{1F4AC} \u{1F5E8}\uFE0F \u{1F5E3}\uFE0F \u{1F4AD}",
-  house: "\u{1F3E0} \u{1F3E1} \u{1F511} \u{1F5DD}\uFE0F \u{1F6AA} \u{1F6CB}\uFE0F \u{1F3E2} \u{1F3D8}\uFE0F",
-  star: "\u2B50 \u{1F31F} \u2728 \u{1F3C6} \u{1F947} \u{1F3C5} \u{1F3AF} \u{1F680}",
-  pin: "\u{1F4CC} \u{1F4CD}",
-  bike: "\u{1F6B2} \u{1F6B4} \u{1F6B4}\u200D\u2640\uFE0F \u{1F6B4}\u200D\u2642\uFE0F \u{1F6F4}",
-  clipboard: "\u2705 \u2611\uFE0F \u2714\uFE0F \u{1F4CB}"
-};
-var EMOJI_ICON = /* @__PURE__ */ new Map();
-for (const [id, list] of Object.entries(BY_EMOJI)) for (const e of list.split(" ")) EMOJI_ICON.set(e.replace(/️/g, ""), id);
-var BY_WORD = [
-  ["mail", "email mail mails courriel courrier lettre"],
-  ["calendar", "reunion meeting rdv rendez agenda daily standup"],
-  ["phone", "telephone appel appeler tel rappeler"],
-  ["video", "visio zoom teams video"],
-  ["chart", "presentation slides deck pitch"],
-  ["laptop", "code coder dev bug debug ordinateur pc ordi review deploy"],
-  ["palette", "design dessin dessiner peinture peindre art maquette"],
-  ["pencil", "ecrire redaction rediger rapport note notes compte rendu doc"],
-  ["book", "lire lecture livre article veille roman bd"],
-  ["folder", "dossier administratif admin papiers formulaire assurance syndic copro classer trier"],
-  ["money", "facture impot impots banque budget compta virement payer argent"],
-  ["cap", "formation cours apprendre etudier reviser certif certification examen"],
-  ["broom", "menage nettoyer ranger rangement aspirateur poussiere serpillere"],
-  ["laundry", "linge lessive machine etendre plier repassage"],
-  ["pan", "cuisine cuisiner recette cuire preparer"],
-  ["plate", "repas diner dejeuner manger gouter petit dej"],
-  ["cart", "courses supermarche epicerie marche"],
-  ["plant", "plante plantes jardin arroser arrosage"],
-  ["wrench", "bricolage bricoler reparer reparation travaux monter"],
-  ["rabbit", "lapin lapins alvin clapier cage"],
-  ["paw", "chat chats chien chiens animal veterinaire litiere"],
-  ["people", "famille parents enfants amis amie ami"],
-  ["dumbbell", "sport gym muscu musculation salle entrainement"],
-  ["lotus", "yoga meditation mediter respiration relaxation etirements"],
-  ["health", "medecin docteur dentiste kine pharmacie ordonnance sante"],
-  ["sleep", "dormir sieste dodo coucher sommeil"],
-  ["coffee", "cafe the pause"],
-  ["sneaker", "marche marcher promenade balade courir running"],
-  ["suitcase", "voyage vacances valise avion billet"],
-  ["fuel", "essence carburant plein"],
-  ["car", "voiture conduire garage"],
-  ["train", "train tram bus metro transport"],
-  ["gift", "cadeau anniversaire"],
-  ["balloon", "fete soiree apero"],
-  ["piano", "piano solfege"],
-  ["note", "musique chanson guitare chanter repetition"],
-  ["box", "colis poste envoyer livraison"],
-  ["bag", "achat acheter boutique shopping"],
-  ["pawn", "echecs echec"],
-  ["lipstick", "drag maquillage costume perruque show"],
-  ["clapper", "film films cinema serie cinepride"],
-  ["shower", "douche bain"],
-  ["toothbrush", "dents brosser"],
-  ["trash", "poubelle poubelles dechets recyclage"],
-  ["water", "boire eau hydratation"],
-  ["gamepad", "jeu jouer jeux console"],
-  ["bulb", "idee reflechir reflexion brainstorm"],
-  ["clock", "reveil heure minuteur"],
-  ["sun", "matin lever"],
-  ["moon", "soir nuit"],
-  ["heart", "amour couple date"],
-  ["bubble", "message messages sms discuter repondre"],
-  ["house", "maison appart appartement demenagement"],
-  ["bike", "velo"]
-];
-var fold = (s) => String(s ?? "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-var WORD_ICON = /* @__PURE__ */ new Map();
-for (const [id, words2] of BY_WORD) for (const w of words2.split(" ")) if (!WORD_ICON.has(w)) WORD_ICON.set(w, id);
-var words = (s) => fold(s).split(/[^a-z0-9]+/).filter(Boolean).flatMap((w) => w.length > 4 && /[sx]$/.test(w) ? [w, w.slice(0, -1)] : [w]);
-var BY_GROUP = { 0: "heart", 1: "people", 3: "paw", 4: "plate", 5: "car", 6: "star", 7: "clipboard", 8: "star" };
-var DEFAULT_GAME_ICON = "pin";
-function gameIconFor(emoji, title, row2) {
-  const e = String(emoji ?? "").replace(/️/g, "");
-  const byEmoji = EMOJI_ICON.get(e);
-  if (byEmoji) return byEmoji;
-  const hit = words(title).filter((w) => WORD_ICON.has(w)).pop();
-  if (hit) return WORD_ICON.get(hit);
-  if (row2) {
-    for (const w of words(row2[1] + " " + row2[2])) if (WORD_ICON.has(w)) return WORD_ICON.get(w);
-    if (BY_GROUP[row2[3]]) return BY_GROUP[row2[3]];
-  }
-  return DEFAULT_GAME_ICON;
-}
-var gameIconSVG = (id) => `<svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">${GAME_ICONS[id] || GAME_ICONS[DEFAULT_GAME_ICON]}</svg>`;
-
 // src/ui/emoji.ts
 var FALLBACK_EMOJIS = ["\u{1F4CC}", "\u{1F3AF}", "\u{1F4E7}", "\u{1F4DD}", "\u{1F4BB}", "\u{1F3A8}", "\u{1F4DE}", "\u{1F5D3}\uFE0F", "\u{1F4D6}", "\u{1F393}", "\u{1F9FE}", "\u{1F4C1}", "\u{1F9F9}", "\u{1F9FA}", "\u{1F373}", "\u{1F6D2}", "\u{1F3CB}\uFE0F", "\u{1F9D8}", "\u2615", "\u{1F6B6}", "\u{1F3B9}", "\u265F\uFE0F", "\u{1F484}", "\u{1F43E}", "\u{1F4E6}", "\u{1F331}", "\u{1F634}"];
 var data = null;
 var loading = null;
-var rowsByEmoji = null;
 var emojiData = () => data;
 function loadEmojiData() {
   if (!loading) {
     loading = fetch("vendor/emoji-fr.json").then((r) => r.json()).then((d) => {
       data = d;
-      rowsByEmoji = new Map(d.map((r) => [r[0], r]));
       registerEmojiData(d);
       window.__sablierEmojiReady = true;
       return d;
@@ -2813,60 +2690,35 @@ function loadEmojiData() {
   }
   return loading;
 }
-var isGame = () => state().settings.style === "game";
-function gameIcon(emoji, title) {
-  const id = gameIconFor(emoji, title, rowsByEmoji?.get(emoji));
-  return { id, html: `<span class="gi" data-gi="${id}">${gameIconSVG(id)}</span>` };
-}
-var emojiHTML = (emoji, title) => isGame() ? gameIcon(emoji, title).html : esc(emoji);
-function setEmoji(el, emoji, title) {
-  if (!isGame()) {
-    delete el.dataset.gi;
-    setText(el, emoji);
-    return;
-  }
-  const g = gameIcon(emoji, title);
-  if (el.dataset.gi !== g.id || !el.querySelector(".gi")) {
-    el.dataset.gi = g.id;
-    el.innerHTML = g.html;
-  }
-}
-function setEmojiText(el, prefix, emoji, title, fallback) {
-  const html = emoji === null ? esc(fallback) : `${esc(prefix)}${isGame() ? gameIcon(emoji, title).html.replace('class="gi"', 'class="gi gi-inline"') : esc(emoji)} ${esc(title)}`;
-  if (el.dataset.html !== html) {
-    el.dataset.html = html;
-    el.innerHTML = html;
-  }
-}
+var emojiHTML = (emoji) => esc(emoji);
+var setEmoji = (el, emoji) => setText(el, emoji);
+var setEmojiText = (el, prefix, emoji, title, fallback) => setText(el, emoji === null ? fallback : `${prefix}${emoji} ${title}`);
 
 // src/ui/sheets/sheets.ts
-var SHEETS = ["listsSheet", "taskSheet", "listSheet", "routineMenu", "confirmSheet", "dataSheet", "deadlineSheet", "launchSheet", "shortcutsSheet", "emojiSheet"];
-var returnFocus = null;
+var current = null;
 var resets = [];
 var confirmAction = null;
-var anySheetOpen = () => SHEETS.some((id) => !$(id).hidden);
+var anySheetOpen = () => document.querySelector("dialog[open]") !== null;
+var isSheetOpen = (id) => $(id).open;
 var onSheetsClosed = (fn) => {
   resets.push(fn);
 };
 function openSheet(id) {
-  const ae = document.activeElement;
-  if (!anySheetOpen()) returnFocus = ae && ae !== document.body ? ae : null;
   const sheet = $(id);
-  sheet.hidden = false;
+  if (current && current !== sheet) closeSheets();
+  current = sheet;
+  if (!sheet.open) sheet.showModal();
   const first = coarsePointer() ? sheet.querySelector(".sheet-head .icon-btn, button") : sheet.querySelector("input:not([type=hidden]):not([disabled]), textarea, select, button:not([disabled]):not(.icon-btn)") || sheet.querySelector("button");
-  if (first && !sheet.contains(document.activeElement)) first.focus({ preventScroll: true });
+  first?.focus({ preventScroll: true });
 }
-function closeSheets() {
-  const wasOpen = anySheetOpen();
-  const ae = document.activeElement;
-  if (ae && ae.closest && ae.closest(".scrim")) ae.blur();
-  SHEETS.forEach((id) => {
-    $(id).hidden = true;
-  });
+function forget() {
+  current = null;
   confirmAction = null;
   for (const reset of resets) reset();
-  if (wasOpen && returnFocus && document.contains(returnFocus) && returnFocus.offsetParent !== null) returnFocus.focus({ preventScroll: true });
-  returnFocus = null;
+}
+function closeSheets() {
+  current?.close();
+  forget();
 }
 function askConfirm(message, okLabel, action) {
   closeSheets();
@@ -2877,25 +2729,18 @@ function askConfirm(message, okLabel, action) {
   $("confirmOk").focus();
 }
 function initSheets() {
-  document.addEventListener("keydown", (e) => {
-    if (e.key !== "Tab" || !anySheetOpen()) return;
-    const sheet = SHEETS.map((id) => $(id)).find((x) => !x.hidden);
-    const focusables = [...sheet.querySelectorAll("button, input, select, textarea, [tabindex]")].filter((x) => !x.disabled && x.offsetParent !== null && x.tabIndex >= 0);
-    if (!focusables.length) return;
-    const i = focusables.indexOf(document.activeElement);
-    if (e.shiftKey && i <= 0) {
-      e.preventDefault();
-      focusables[focusables.length - 1].focus();
-    } else if (!e.shiftKey && i === focusables.length - 1) {
-      e.preventDefault();
-      focusables[0].focus();
-    }
+  document.querySelectorAll("dialog.scrim").forEach((sheet) => {
+    sheet.addEventListener("close", () => {
+      if (sheet === current && !sheet.open) forget();
+    });
+    let pressedOutside = false;
+    sheet.addEventListener("pointerdown", (e) => {
+      pressedOutside = e.target === sheet;
+    });
+    sheet.addEventListener("click", (e) => {
+      if (e.target === sheet && pressedOutside) closeSheets();
+    });
   });
-  document.querySelectorAll(".scrim").forEach(
-    (s) => s.addEventListener("click", (e) => {
-      if (e.target === s) closeSheets();
-    })
-  );
   $("confirmOk").addEventListener("click", () => {
     const action = confirmAction;
     closeSheets();
@@ -2947,10 +2792,10 @@ function attachPicker(c, place) {
   $input("emojiSearch").value = "";
   showGroupOf(c.selected);
 }
-function showPicker(show) {
-  $("emojiPicker").hidden = !show;
-  $("tsEmojiPreview").setAttribute("aria-expanded", String(show));
-  if (!show) return;
+function showPicker(show2) {
+  $("emojiPicker").hidden = !show2;
+  $("tsEmojiPreview").setAttribute("aria-expanded", String(show2));
+  if (!show2) return;
   renderRecent();
   renderGrid();
   void loadEmojiData().then(() => {
@@ -3008,7 +2853,7 @@ function openTaskSheet(id, { emoji = false } = {}) {
       selected: t.emoji,
       choose: (e) => {
         chosenEmoji = e;
-        setEmoji($("tsEmojiPreview"), e, $input("tsTitle").value);
+        setEmoji($("tsEmojiPreview"), e);
         markSelected(e);
       },
       auto: () => emojiFor(state(), $input("tsTitle").value)
@@ -3020,7 +2865,7 @@ function openTaskSheet(id, { emoji = false } = {}) {
   $input("tsFinishBy").value = isFiniteNumber(t.finishByMs) ? fmtClock(t.finishByMs) : "";
   $("tsNotes").value = t.notes || "";
   $input("tsPlannedStart").value = t.plannedStart || "";
-  setEmoji($("tsEmojiPreview"), t.emoji, t.title);
+  setEmoji($("tsEmojiPreview"), t.emoji);
   void loadEmojiData().then(() => {
     if (taskId === id) refreshAfterLoad(t.emoji);
   });
@@ -3256,7 +3101,7 @@ var SHORTCUTS = [
     ["H", "Heure de fin voulue"],
     ["F", "Vue maximis\xE9e"],
     ["[ / ]", "Liste pr\xE9c\xE9dente / suivante"],
-    ["1 \xE0 5", "Onglets : Liste, Plus tard, Termin\xE9es, Routines, R\xE9glages"],
+    ["1 \xE0 6", "Onglets : Liste, Planning, Plus tard, Termin\xE9es, Routines, R\xE9glages"],
     ["?", "Cette page"],
     ["\xC9chap", "Fermer une fen\xEAtre, quitter la vue maximis\xE9e, annuler une saisie"]
   ]],
@@ -3273,19 +3118,19 @@ function openShortcuts() {
   openSheet("shortcutsSheet");
   $("scClose").focus();
 }
-function openData(mode2) {
+function openData(mode3) {
   closeSheets();
-  const exp = mode2 === "export";
-  const text = $("dataText");
+  const exp = mode3 === "export";
+  const text2 = $("dataText");
   $("dataTitle").textContent = exp ? "Exporter mes donn\xE9es" : "Importer des donn\xE9es";
   $("dataHelp").textContent = exp ? "Copie ce texte." : "Colle une sauvegarde : elle remplace les donn\xE9es de cet appareil.";
-  text.value = exp ? JSON.stringify(state(), null, 1) : "";
-  text.readOnly = exp;
+  text2.value = exp ? JSON.stringify(state(), null, 1) : "";
+  text2.readOnly = exp;
   $("dataCopy").hidden = !exp;
   $("dataApply").hidden = exp;
   $("dataError").hidden = true;
   openSheet("dataSheet");
-  if (!exp) text.focus();
+  if (!exp) text2.focus();
 }
 function initSmallSheets() {
   $("shortcutsBody").innerHTML = SHORTCUTS.map(
@@ -3324,11 +3169,6 @@ function initSmallSheets() {
 // src/ui/theme.ts
 var ACCENT_NAMES = { red: "Rouge", vermillion: "Vermillon", orange: "Orange", amber: "Ambre", yellow: "Jaune", lime: "Citron vert", green: "Vert", teal: "Sarcelle", cyan: "Cyan", blue: "Bleu", indigo: "Indigo", purple: "Pourpre", violet: "Violet", magenta: "Magenta", rose: "Rose", gray: "Gris" };
 var HARMONY_NAMES = { single: "Unie", analogous: "Analogue", "analogous-flip": "Analogue invers\xE9e", split: "Divis\xE9e", "split-flip": "Divis\xE9e invers\xE9e", triadic: "Triade", "triadic-flip": "Triade invers\xE9e", mono: "Monochrome", "mono-flip": "Mono invers\xE9e" };
-var STYLE_FONTS = {
-  skeuo: "https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap",
-  brutal: "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap",
-  game: "https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap"
-};
 var paletteStyle = null;
 var paletteKey = "";
 var cssVars = (p) => `--hue:${p.hue};--accent:${p.accent};--accent-soft:${p.soft};--accent-ink:${p.ink};--accent-pop:${p.pop};--accent-2:${p.accent2};--accent-2-soft:${p.soft2};--accent-2-pop:${p.pop2};--accent-3:${p.accent3};--accent-3-soft:${p.soft3};--accent-3-pop:${p.pop3};--paper:${p.paper};--paper-2:${p.paper2};--face:${p.face};--face-2:${p.face2};--face-3:${p.face3};--line:${p.line};--rule:${p.rule};--ink-t:${p.inkT};--muted-t:${p.mutedT};--r-paper:${p.rPaper};--r-primary:${p.rPrimary};--r-active:${p.rActive};--r-desk:${p.rDesk};--r-frame:${p.rFrame};--r-outline:${p.rOutline};--r-shadow:${p.rShadow};--r-rule:${p.rRule};--r-ink:${p.rInk};--r-muted:${p.rMuted};`;
@@ -3336,6 +3176,7 @@ function applyPalette(accent, harmony, tint) {
   const key = accent + "|" + harmony + "|" + tint;
   if (key === paletteKey) return;
   paletteKey = key;
+  paletteStyle ??= document.querySelector("#paletteVars");
   if (!paletteStyle) {
     paletteStyle = document.createElement("style");
     paletteStyle.id = "paletteVars";
@@ -3343,15 +3184,6 @@ function applyPalette(accent, harmony, tint) {
   }
   const light = cssVars(palette(accent, harmony, false, tint)), dark = cssVars(palette(accent, harmony, true, tint));
   paletteStyle.textContent = `:root{${light}}:root[data-theme="dark"]{${dark}}@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){${dark}}}`;
-}
-function loadStyleFonts(style) {
-  const href = STYLE_FONTS[style];
-  if (!href || document.querySelector(`link[data-style-font="${style}"]`)) return;
-  const l = document.createElement("link");
-  l.rel = "stylesheet";
-  l.href = href;
-  l.dataset.styleFont = style;
-  document.head.appendChild(l);
 }
 function applyTheme(s) {
   const root = document.documentElement;
@@ -3361,17 +3193,18 @@ function applyTheme(s) {
   applyPalette(s.accent, s.harmony, tint);
   root.dataset.style = s.style;
   root.dataset.tint = tint;
-  loadStyleFonts(s.style);
+  saveLook({ data: { theme: s.theme, accent: s.accent, style: s.style, tint }, palette: paletteStyle.textContent });
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", getComputedStyle(document.body).backgroundColor);
 }
 
 // src/ui/views/layout.ts
-var SECTIONS = { list: "viewList", later: "viewLater", done: "viewDone", routines: "viewRoutines", "routine-edit": "viewRoutineEdit", settings: "viewSettings", focus: "viewFocus" };
+var SECTIONS = { list: "viewList", agenda: "viewAgenda", later: "viewLater", done: "viewDone", routines: "viewRoutines", "routine-edit": "viewRoutineEdit", settings: "viewSettings", focus: "viewFocus" };
 function renderLayout() {
   applyTheme(state().settings);
   const view = app.view;
   for (const [v, id] of Object.entries(SECTIONS)) $(id).hidden = view !== v;
+  $("app").dataset.view = view;
   $("listBarWrap").hidden = view !== "list";
   $("tabbar").hidden = view === "focus" || view === "routine-edit";
   const tabView = view === "routine-edit" ? "routines" : view;
@@ -3632,7 +3465,7 @@ var listSheetMode = "create";
 function renderListBar() {
   const id = cur().id;
   $("listBar").innerHTML = state().lists.map(
-    (l) => `<button class="list-chip" role="listitem" data-list="${esc(l.id)}" aria-pressed="${l.id === id}"><span class="dot" aria-hidden="true"></span><span class="chip-main"><span class="chip-name">${esc(l.name)}</span><span class="chip-sub"></span></span><span class="chip-time"></span></button>`
+    (l) => `<button class="list-chip" data-list="${esc(l.id)}" aria-pressed="${l.id === id}"><span class="dot" aria-hidden="true"></span><span class="chip-main"><span class="chip-name">${esc(l.name)}</span><span class="chip-sub"></span></span><span class="chip-time"></span></button>`
   ).join("");
   setText($("curListName"), cur().name);
   const i = state().lists.findIndex((l) => l.id === id), n = state().lists.length;
@@ -3665,26 +3498,26 @@ function updateTimers(t) {
   setText($("othersBadgeVis"), othersRunning ? `+${othersRunning} \u23F1` : "");
   setText($("othersBadgeSr"), othersRunning ? `, ${othersRunning} autre${othersRunning > 1 ? "s" : ""} en cours` : "");
 }
-function openListSheet(mode2) {
+function openListSheet(mode3) {
   closeSheets();
-  listSheetMode = mode2;
+  listSheetMode = mode3;
   const l = cur();
-  $("listSheetTitle").textContent = mode2 === "create" ? "Nouvelle liste" : `Liste \xAB ${l.name} \xBB`;
-  $input("listName").value = mode2 === "create" ? "" : l.name;
-  $("listSave").textContent = mode2 === "create" ? "Cr\xE9er la liste" : "Renommer";
-  $("listExtra").hidden = mode2 === "create";
-  if (mode2 === "edit") {
+  $("listSheetTitle").textContent = mode3 === "create" ? "Nouvelle liste" : `Liste \xAB ${l.name} \xBB`;
+  $input("listName").value = mode3 === "create" ? "" : l.name;
+  $("listSave").textContent = mode3 === "create" ? "Cr\xE9er la liste" : "Renommer";
+  $("listExtra").hidden = mode3 === "create";
+  if (mode3 === "edit") {
     $("listDelete").disabled = state().lists.length < 2;
     $("listToRoutine").disabled = l.tasks.length === 0;
   }
   openSheet("listSheet");
-  if (mode2 === "create") $("listName").focus();
+  if (mode3 === "create") $("listName").focus();
 }
 function saveListSheet() {
   const name = $input("listName").value;
-  const mode2 = listSheetMode, id = cur().id;
+  const mode3 = listSheetMode, id = cur().id;
   closeSheets();
-  if (mode2 === "create") commit(createList(state(), name));
+  if (mode3 === "create") commit(createList(state(), name));
   else commit(renameList(state(), id, name));
   if (app.view !== "list") go("list");
 }
@@ -3831,7 +3664,7 @@ function update2(t) {
   card.classList.toggle("is-paused", isActive && !running);
   card.classList.toggle("overtime", isActive && rem < 0);
   setText($("nowLabel"), !isActive ? "Prochaine" : rem <= 0 ? "Temps \xE9coul\xE9" : running ? "En cours" : "En pause");
-  setEmoji($("nowEmoji"), head2.emoji, head2.title);
+  setEmoji($("nowEmoji"), head2.emoji);
   setText($("nowTitle"), head2.title);
   const adjusted = Math.abs(budget - planned) >= 1;
   setText($("nowPlanned"), adjusted ? `pr\xE9vu ${fmtDuration(head2.minutes)} \xB7 ajust\xE9 ${fmtDuration(Math.max(0, Math.round(budget / 60)))}` : `pr\xE9vu ${fmtDuration(head2.minutes)}`);
@@ -4037,7 +3870,7 @@ function taskCard(t, i, n, firstMovable) {
   </div>
   <div class="task-body">
     <div class="task-row">
-      <button type="button" class="task-emoji" data-action="emoji" title="Changer l'emoji" aria-label="Changer l'emoji (position ${i + 2})">${emojiHTML(t.emoji, t.title)}</button>
+      <button type="button" class="task-emoji" data-action="emoji" title="Changer l'emoji" aria-label="Changer l'emoji (position ${i + 2})">${emojiHTML(t.emoji)}</button>
       <div class="task-main">
         <input class="task-title" data-field="title" value="${esc(t.title)}" aria-label="Titre">
         <div class="task-meta">
@@ -4079,6 +3912,16 @@ function insertRow(t) {
   <button type="button" class="icon-btn" data-insert="close" aria-label="Fermer">${icon("x")}</button>
 </form></li>`;
 }
+function keyboardButton(el) {
+  const b = document.activeElement;
+  const id = b && el.contains(b) && b.matches("button[data-action]:focus-visible") && b.closest(".task-card")?.dataset.id;
+  return id ? { id, action: b.dataset.action } : null;
+}
+function refocus(el, { id, action }) {
+  const button = (a) => el.querySelector(`.task-card[data-id="${CSS.escape(id)}"] [data-action="${a}"]:not([disabled])`);
+  const opposite = action === "bottom" ? "top" : "up";
+  (button(action) || (action === "down" || action === "bottom" ? button(opposite) : null))?.focus();
+}
 function renderQueue() {
   const el = $("taskList");
   const ae = document.activeElement;
@@ -4101,7 +3944,9 @@ function renderQueue() {
     if (t.id === insertAfter) parts.push(insertRow(t));
   });
   if (isFiniteNumber(l.finishByMs) && tasks.length) parts.push(milestoneItem(l, null, l.finishByMs));
+  const focused = keyboardButton(el);
   el.innerHTML = parts.join("");
+  if (focused) refocus(el, focused);
   const ins = el.querySelector(".insert-row input");
   if (ins) {
     ins.value = typed;
@@ -4314,10 +4159,131 @@ function initQueue() {
   });
 }
 
+// src/ui/views/agenda.ts
+var mode2 = agendaMode();
+var shown = null;
+var drawnKey = "";
+var drawnPlace = "";
+var today = () => localIsoDate(now());
+var shownDate = () => shown ?? today();
+var fmt = (date, options) => new Intl.DateTimeFormat("fr-FR", { ...options, timeZone: "UTC" }).format(/* @__PURE__ */ new Date(date + "T12:00:00Z"));
+var capitalize = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+var fmtHour = (hhmm) => `${Number(hhmm.slice(0, 2))}h${hhmm.slice(3) === "00" ? "" : hhmm.slice(3)}`;
+function periodTitle(dates) {
+  const first = dates[0], last = dates[dates.length - 1];
+  if (dates.length === 1) return capitalize(fmt(first, { weekday: "long", day: "numeric", month: "long" }));
+  const sameMonth = first.slice(0, 7) === last.slice(0, 7);
+  return `${fmt(first, sameMonth ? { day: "numeric" } : { day: "numeric", month: "short" })} \u2013 ${fmt(last, { day: "numeric", month: sameMonth ? "long" : "short" })}`;
+}
+function blockHTML(b, fromHour) {
+  const top = minutesOfDay(b.start) - fromHour * 60, length = minutesOfDay(b.end) - minutesOfDay(b.start);
+  const size = length < 30 ? " tiny" : length < 60 ? " short" : "";
+  const hours = `${fmtHour(b.start)}\u2013${fmtHour(b.end)}`;
+  return `<li class="ag-block${size}" data-kind="${b.kind}" style="--at:${top};--len:${length}" title="${esc(`${hours} \xB7 ${b.title}${b.note ? ` \xB7 ${b.note}` : ""}`)}">
+  <span class="ag-title">${esc(b.title)}</span> <span class="ag-hours">${hours}</span>${b.note ? ` <span class="ag-note">${esc(b.note)}</span>` : ""}</li>`;
+}
+function dayHeadHTML(date, day) {
+  const isToday = date === today();
+  const label = day?.label ? `<small>${esc(day.label)}</small>` : "";
+  return `<button type="button" class="ag-day" data-date="${date}"${isToday ? ' aria-current="date"' : ""}>
+  <span>${esc(capitalize(fmt(date, { weekday: "short" }).replace(".", "")))} <b>${Number(date.slice(8))}</b></span>${label}<span class="visually-hidden">, voir ce jour</span></button>`;
+}
+function renderAgenda() {
+  if (app.view !== "agenda") {
+    drawnPlace = "";
+    return;
+  }
+  const date = shownDate();
+  const dates = mode2 === "week" ? weekOf(date) : [date];
+  const planned = dates.map((d) => agendaDay(state(), d));
+  const key = JSON.stringify([mode2, dates, planned, today()]);
+  if (key !== drawnKey) {
+    drawnKey = key;
+    draw(dates, planned);
+  }
+  const place = `${mode2}|${dates[0]}`;
+  if (place !== drawnPlace) {
+    drawnPlace = place;
+    placeNowLine();
+    scrollToNow(dates);
+  }
+}
+function draw(dates, planned) {
+  const { from, to } = hoursShown(planned.filter((d) => !!d));
+  $("viewAgenda").dataset.mode = mode2;
+  $("agTitle").textContent = periodTitle(dates);
+  $("agToday").hidden = dates.includes(today());
+  document.querySelectorAll("#agMode button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === mode2)));
+  $("agPrev").setAttribute("aria-label", mode2 === "week" ? "Semaine pr\xE9c\xE9dente" : "Jour pr\xE9c\xE9dent");
+  $("agNext").setAttribute("aria-label", mode2 === "week" ? "Semaine suivante" : "Jour suivant");
+  const label = mode2 === "day" ? planned[0]?.label ?? "" : "";
+  $("agLabel").textContent = label;
+  $("agLabel").hidden = !label;
+  const empty = planned.every((d) => !d);
+  $("agEmpty").hidden = !empty;
+  $("agScroll").hidden = empty;
+  const grid = $("agGrid");
+  grid.style.setProperty("--days", String(dates.length));
+  grid.style.setProperty("--hours", String(to - from));
+  grid.dataset.from = String(from);
+  grid.dataset.to = String(to);
+  const heads = mode2 === "week" ? `<div class="ag-corner"></div>${dates.map((d, i) => dayHeadHTML(d, planned[i])).join("")}` : "";
+  const hours = Array.from({ length: to - from }, (_, i) => `<span style="--at:${i * 60}">${from + i}h</span>`).join("");
+  const columns = dates.map((d, i) => `<ul class="ag-col${d === today() ? " today" : ""}" data-date="${d}" aria-label="${esc(capitalize(fmt(d, { weekday: "long", day: "numeric", month: "long" })))}">${(planned[i]?.blocks ?? []).map((b) => blockHTML(b, from)).join("")}</ul>`);
+  grid.innerHTML = `${heads}<div class="ag-hours-col" aria-hidden="true">${hours}</div>${columns.join("")}<div class="ag-now" id="agNow" aria-hidden="true" hidden></div>`;
+  placeNowLine();
+}
+function placeNowLine() {
+  const line = document.getElementById("agNow");
+  if (!line) return;
+  const column = $("agGrid").querySelector(".ag-col.today");
+  const d = new Date(now()), minutes = d.getHours() * 60 + d.getMinutes();
+  const from = Number($("agGrid").dataset.from) * 60, to = Number($("agGrid").dataset.to) * 60;
+  line.hidden = !column || minutes < from || minutes > to;
+  if (!column || line.hidden) return;
+  const at = String(minutes - from), col = String([...$("agGrid").querySelectorAll(".ag-col")].indexOf(column));
+  if (line.style.getPropertyValue("--at") !== at) line.style.setProperty("--at", at);
+  if (line.style.getPropertyValue("--col") !== col) line.style.setProperty("--col", col);
+}
+function scrollToNow(dates) {
+  const box = $("agScroll"), column = $("agGrid").querySelector(".ag-col.today");
+  const line = document.getElementById("agNow");
+  box.scrollLeft = column && dates.length > 1 ? column.offsetLeft - $("agGrid").querySelector(".ag-hours-col").offsetWidth : 0;
+  box.scrollTop = line && !line.hidden ? line.offsetTop - box.clientHeight / 3 : 0;
+}
+function show(next) {
+  if (next.mode && next.mode !== mode2) {
+    mode2 = next.mode;
+    setAgendaMode(mode2);
+  }
+  if (next.date !== void 0) shown = next.date === today() ? null : next.date;
+  render();
+}
+function initAgenda() {
+  onRender(renderAgenda);
+  onLiveUpdate(() => {
+    if (app.view !== "agenda") return;
+    renderAgenda();
+    placeNowLine();
+  });
+  $("agMode").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-mode]");
+    if (b) show({ mode: b.dataset.mode });
+  });
+  const step = (n) => show({ date: addDays(shownDate(), n * (mode2 === "week" ? 7 : 1)) });
+  $("agPrev").addEventListener("click", () => step(-1));
+  $("agNext").addEventListener("click", () => step(1));
+  $("agToday").addEventListener("click", () => show({ date: null }));
+  $("agGrid").addEventListener("click", (e) => {
+    const b = e.target.closest(".ag-day");
+    if (b) show({ mode: "day", date: b.dataset.date });
+  });
+}
+
 // src/ui/views/rows.ts
 function row({ id, cls, emoji, title, sub, actionsHtml }) {
   return `<div class="row ${cls}" data-id="${esc(id)}">
-  <div class="row-info"><span class="row-emoji">${emojiHTML(emoji, title)}</span>
+  <div class="row-info"><span class="row-emoji">${emojiHTML(emoji)}</span>
     <div class="row-text"><span class="row-title">${esc(title)}</span><span class="row-sub">${esc(sub)}</span></div></div>
   <div class="row-actions">${actionsHtml}</div>
 </div>`;
@@ -4333,12 +4299,12 @@ function rowAction(e) {
 var spentText = (t) => `r\xE9el ${t.spentSec ? fmtSpent(t.spentSec) : "\u2014"} \xB7 estim\xE9 ${fmtDuration(t.minutes)}`;
 function renderListDone() {
   const items = doneForList(state(), cur().id);
-  const show = state().settings.showDone;
+  const show2 = state().settings.showDone;
   const toggle = $("doneToggle");
   toggle.hidden = items.length === 0;
-  toggle.textContent = `${show ? "\u25BE" : "\u25B8"} Termin\xE9es (${items.length})`;
-  toggle.setAttribute("aria-expanded", String(show));
-  $("listDone").innerHTML = show ? items.map((t) => row({ id: t.id, cls: "list-done-row", emoji: t.emoji, title: t.title, sub: spentText(t), actionsHtml: textButton("restore", "\u21BA Remettre") })).join("") : "";
+  toggle.textContent = `${show2 ? "\u25BE" : "\u25B8"} Termin\xE9es (${items.length})`;
+  toggle.setAttribute("aria-expanded", String(show2));
+  $("listDone").innerHTML = show2 ? items.map((t) => row({ id: t.id, cls: "list-done-row", emoji: t.emoji, title: t.title, sub: spentText(t), actionsHtml: textButton("restore", "\u21BA Remettre") })).join("") : "";
 }
 function renderLater() {
   const later = state().later;
@@ -4394,18 +4360,18 @@ function renderTotal() {
 }
 function renderTiming() {
   const d = draft2();
-  const mode2 = d.timing ? d.timing.mode : $("reTimeWrap").hidden ? "none" : d.pendingMode || "none";
-  document.querySelectorAll("[data-timing]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.timing === mode2)));
-  $("reTimeWrap").hidden = mode2 === "none";
-  $("reTimeLbl").textContent = mode2 === "start" ? "Commencer \xE0" : "Finir \xE0";
+  const mode3 = d.timing ? d.timing.mode : $("reTimeWrap").hidden ? "none" : d.pendingMode || "none";
+  document.querySelectorAll("[data-timing]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.timing === mode3)));
+  $("reTimeWrap").hidden = mode3 === "none";
+  $("reTimeLbl").textContent = mode3 === "start" ? "Commencer \xE0" : "Finir \xE0";
   const w = d.timing ? routineWindow({ id: "", name: "", items: d.items.map((it) => ({ title: "", emoji: "", minutes: stepMinutes(it) })), timing: d.timing }) : null;
   $("reWindow").textContent = !w ? "" : d.timing.mode === "start" ? `\u2192 fin estim\xE9e \xE0 ${w.end}` : `\u2192 \xE0 commencer au plus tard \xE0 ${w.start}`;
 }
 function updateTiming() {
   const d = draft2();
-  const mode2 = d.pendingMode;
+  const mode3 = d.pendingMode;
   const v = $input("reTime").value;
-  d.timing = mode2 && mode2 !== "none" && /^\d{1,2}:\d{2}$/.test(v) ? { mode: mode2, time: v } : null;
+  d.timing = mode3 && mode3 !== "none" && /^\d{1,2}:\d{2}$/.test(v) ? { mode: mode3, time: v } : null;
   renderTiming();
 }
 function renderItems() {
@@ -4413,7 +4379,7 @@ function renderItems() {
   $("reItems").innerHTML = items.map(
     (it, i) => `<li class="re-item" data-i="${i}">
   <span class="re-num">${i + 1}</span>
-  <button type="button" class="re-emoji" data-action="emoji" aria-label="Changer l'emoji de l'\xE9tape" title="Changer l'emoji">${emojiHTML(it.emoji || DEFAULT_EMOJI, it.title)}</button>
+  <button type="button" class="re-emoji" data-action="emoji" aria-label="Changer l'emoji de l'\xE9tape" title="Changer l'emoji">${emojiHTML(it.emoji || DEFAULT_EMOJI)}</button>
   <input class="re-title" data-f="title" value="${esc(it.title)}" aria-label="Titre de l'\xE9tape">
   <input class="re-dur" data-f="dur" type="text" inputmode="decimal" autocomplete="off" value="${fmtTimer(Math.round((stepMinutes(it) || 1) * 60))}" aria-label="Dur\xE9e de l'\xE9tape (mm:ss, ou hh:mm:ss)">
   <span class="re-tools">
@@ -4466,14 +4432,14 @@ function save() {
 function initRoutineEditor() {
   document.querySelectorAll("[data-timing]").forEach(
     (b) => b.addEventListener("click", () => {
-      const mode2 = b.dataset.timing;
-      draft2().pendingMode = mode2;
-      if (mode2 === "none") {
+      const mode3 = b.dataset.timing;
+      draft2().pendingMode = mode3;
+      if (mode3 === "none") {
         draft2().timing = null;
         $("reTimeWrap").hidden = true;
       } else $("reTimeWrap").hidden = false;
       updateTiming();
-      if (mode2 !== "none") $("reTime").focus();
+      if (mode3 !== "none") $("reTime").focus();
     })
   );
   $("reTime").addEventListener("input", updateTiming);
@@ -4485,7 +4451,7 @@ function initRoutineEditor() {
     if (field === "title") {
       if (!it.emoji || it.emoji === suggestEmoji(it.title)) {
         it.emoji = suggestEmoji(input.value);
-        li.querySelector(".re-emoji").innerHTML = emojiHTML(it.emoji, input.value);
+        li.querySelector(".re-emoji").innerHTML = emojiHTML(it.emoji);
       }
       it.title = input.value;
     }
@@ -4568,8 +4534,8 @@ function onMenuChoice(choice) {
   if (!r) return;
   const l = cur();
   closeSheets();
-  const load = (mode2) => {
-    commit(loadRoutine(state(), r.id, l.id, mode2), { undoable: true, toast: `Routine \xAB ${r.name} \xBB charg\xE9e dans \xAB ${l.name} \xBB` });
+  const load = (mode3) => {
+    commit(loadRoutine(state(), r.id, l.id, mode3), { undoable: true, toast: `Routine \xAB ${r.name} \xBB charg\xE9e dans \xAB ${l.name} \xBB` });
     go("list");
   };
   switch (choice) {
@@ -4800,7 +4766,7 @@ function update5(t) {
   const budget = slot ? slot.budgetSec : plannedSec(act);
   setText($("focusList"), list.name);
   $("focusReset").hidden = elapsedSec(s, act.id, t) <= 0;
-  setEmoji($("focusEmoji"), act.emoji, act.title);
+  setEmoji($("focusEmoji"), act.emoji);
   setText($("focusTitle"), act.title);
   setNotes($("focusNotes"), act.notes);
   const txt = fmtTimer(rem);
@@ -4949,12 +4915,21 @@ function initFocus() {
 }
 
 // src/ui/keyboard.ts
-var TABS = ["list", "later", "done", "routines", "settings"];
+var TABS = ["list", "agenda", "later", "done", "routines", "settings"];
+function leaveOverlay() {
+  if (isCelebrating()) stopCelebrating();
+  else if (app.view === "focus") go("list");
+  else return false;
+  return true;
+}
+function goBack() {
+  if (!anySheetOpen()) return leaveOverlay();
+  closeSheets();
+  return true;
+}
 function onKey(e) {
   if (e.key === "Escape") {
-    if (anySheetOpen()) closeSheets();
-    else if (isCelebrating()) stopCelebrating();
-    else if (app.view === "focus") go("list");
+    if (!anySheetOpen()) leaveOverlay();
     return;
   }
   const target = e.target;
@@ -4992,11 +4967,12 @@ function onKey(e) {
       startIfIdle();
       go("focus");
     }
-  } else if (/^[1-5]$/.test(e.key)) go(TABS[+e.key - 1]);
+  } else if (/^[1-6]$/.test(e.key)) go(TABS[+e.key - 1]);
   else if (e.key === "[" || e.key === "]") stepList(e.key === "]" ? 1 : -1);
 }
 function initKeyboard() {
   document.addEventListener("keydown", onKey);
+  window.sablierRetour = goBack;
 }
 
 // src/infrastructure/remote-documents.ts
@@ -5028,8 +5004,8 @@ function firestoreDocument(fb2, db, ref) {
 
 // src/infrastructure/firebase-config.ts
 var KEYS2 = ["apiKey", "authDomain", "projectId", "storageBucket", "messagingSenderId", "appId", "measurementId", "databaseURL"];
-function parseFirebaseConfig(text) {
-  const str = String(text ?? "");
+function parseFirebaseConfig(text2) {
+  const str = String(text2 ?? "");
   let cfg = null;
   try {
     const j = JSON.parse(str);
@@ -5083,11 +5059,9 @@ async function firebaseConfig() {
   }
 }
 var openAuth = () => {
+  if (isSheetOpen("authSheet")) return;
   $("authError").hidden = true;
-  $("authSheet").hidden = false;
-};
-var closeAuth = () => {
-  $("authSheet").hidden = true;
+  openSheet("authSheet");
 };
 async function authAction(kind) {
   const email = $input("authEmail").value.trim(), pw = $input("authPassword").value;
@@ -5130,7 +5104,7 @@ async function initFirebase(cfg) {
     fbUser = user;
     renderAccount(user);
     if (user) {
-      closeAuth();
+      if (isSheetOpen("authSheet")) closeSheets();
       app.sync.connect(firestoreDocument(fb, db, fb.doc(db, "users", user.uid)), "fb:" + user.uid);
     } else {
       app.sync.disconnect();
@@ -5172,12 +5146,9 @@ function initAccount() {
     $input("fbConfigText").value = "";
     $("fbConfigError").hidden = true;
     $("fbConfigClear").hidden = !hasSavedFirebaseConfig();
-    $("fbConfigSheet").hidden = false;
-    $("fbConfigText").focus();
+    openSheet("fbConfigSheet");
   });
-  $("fbConfigClose").addEventListener("click", () => {
-    $("fbConfigSheet").hidden = true;
-  });
+  $("fbConfigClose").addEventListener("click", closeSheets);
   $("fbConfigSave").addEventListener("click", async () => {
     const cfg = parseFirebaseConfig($input("fbConfigText").value);
     if (!cfg) {
@@ -5185,7 +5156,7 @@ function initAccount() {
       return;
     }
     saveFirebaseConfig(cfg);
-    $("fbConfigSheet").hidden = true;
+    closeSheets();
     if (fb && fbAuth) {
       location.reload();
       return;
@@ -5203,17 +5174,17 @@ function initAccount() {
       openAuth();
     } else if (fbStatus !== "claude") go("settings");
   });
-  $("authLogin").addEventListener("click", () => void authAction("login"));
-  $("authCreate").addEventListener("click", () => void authAction("create"));
-  $("authPassword").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      void authAction("login");
-    }
+  $("authForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    void authAction("login");
   });
-  $("authSkip").addEventListener("click", () => {
-    authSkipped = true;
-    closeAuth();
+  $("authCreate").addEventListener("click", () => {
+    if ($("authForm").reportValidity()) void authAction("create");
+  });
+  $("authSkip").addEventListener("click", closeSheets);
+  $("authClose").addEventListener("click", closeSheets);
+  $("authSheet").addEventListener("close", () => {
+    if (!fbUser) authSkipped = true;
   });
   $("signOut").addEventListener("click", () => {
     authSkipped = true;
@@ -5268,6 +5239,7 @@ initLayout();
 initListBar();
 initQueue();
 initDrag();
+initAgenda();
 initHistoryViews();
 initRoutines();
 initRoutineEditor();

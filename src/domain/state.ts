@@ -18,6 +18,7 @@ export function createState(): AppState {
     trash: [],
     requests: [],
     routines: [],
+    agenda: [],
     settings: { ...DEFAULT_SETTINGS },
     updatedAtMs: 0,
     history: [],

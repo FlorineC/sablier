@@ -14,7 +14,7 @@ import type { SyncEngine } from "../application/sync-engine.ts";
 import { $ } from "./dom.ts";
 import { celebrate, showToast } from "./feedback.ts";
 
-export const VIEWS = ["list", "later", "done", "routines", "routine-edit", "settings", "focus"] as const;
+export const VIEWS = ["list", "agenda", "later", "done", "routines", "routine-edit", "settings", "focus"] as const;
 export type View = (typeof VIEWS)[number];
 
 /** Routine en cours d'édition (vue « routine-edit »). */

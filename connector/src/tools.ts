@@ -577,5 +577,6 @@ export async function runTool(name: string, args: Args, store: Store, { now = Da
 
 export const INSTRUCTIONS = `Sablier est l'appli de listes de tâches minutées (timeboxing, façon Llama Life) de Florine, synchronisée entre son téléphone Android et le web. Chaque liste a une tâche en cours (en tête) avec un minuteur ; plusieurs listes peuvent tourner en parallèle. Les heures sont en heure de Paris.
 Planifier une journée : list_routines / get_routine pour les modèles, get_day pour lire une date, write_day pour écrire la journée (mode replace la nuit, replace_pending pour replanifier sans toucher à ce qui est fait), add_tasks pour un petit ajout, get_history pour savoir ce qui a été fait (done) ou abandonné (deleted = à reporter). Ces outils répondent en JSON.
+Planning de la semaine (onglet Planning, grosse maille, façon emploi du temps) : chaque fois que tu écris ou replanifies une journée, refais aussi avec write_week le planning de ce jour et des jours que cela change ; get_week pour le lire.
 Les autres outils (voir_sablier, voir_liste, ajouter_taches, modifier_tache, minuteur…) servent aux demandes ponctuelles sur n'importe quelle liste.
 Toute modification apparaît dans l'appli en une seconde : ne démarre, ne termine ou ne supprime rien sans que Florine l'ait demandé.`;

@@ -1812,7 +1812,7 @@ spec("F7", "routine : horaire « finir à » dans l'éditeur, choix au lancement
   eq(await text(p, "#nowTimer"), "36:00");
   return p;
 });
-spec("I1", "raccourcis T, L, S, E, F, +, −, H, 1-5", async () => {
+spec("I1", "raccourcis T, L, S, E, F, +, −, H, 1-6", async () => {
   const p = await open();
   await add(p, "A 10m"); await add(p, "B 10m"); await add(p, "C 10m"); await add(p, "D 10m");
   await p.locator("#quickAdd").blur();
@@ -1828,8 +1828,9 @@ spec("I1", "raccourcis T, L, S, E, F, +, −, H, 1-5", async () => {
   await p.keyboard.press("Escape");
   await p.keyboard.press("f"); assert(await p.locator("#viewFocus").isVisible(), "vue maximisée");
   await p.keyboard.press("Escape");
-  await p.keyboard.press("2"); assert(await p.locator("#viewLater").isVisible(), "onglet 2");
-  await p.keyboard.press("5"); assert(await p.locator("#viewSettings").isVisible(), "onglet 5");
+  await p.keyboard.press("2"); assert(await p.locator("#viewAgenda").isVisible(), "onglet 2");
+  await p.keyboard.press("3"); assert(await p.locator("#viewLater").isVisible(), "onglet 3");
+  await p.keyboard.press("6"); assert(await p.locator("#viewSettings").isVisible(), "onglet 6");
   await p.keyboard.press("1"); assert(await p.locator("#viewList").isVisible(), "onglet 1");
   return p;
 });
@@ -2580,7 +2581,7 @@ spec("H5", "tuiles des emojis : lisibles dans chaque style, thème et couleur (n
     await p.click("[data-tab=settings]");
     await p.locator(`#setAccent [data-accent=${accent}]`).tap();
     await p.locator("#setHarmony [data-harmony=triadic]").tap();
-    for (const [style, tint] of [["modern"], ["skeuo", "soft"], ["skeuo", "vivid"], ["brutal"], ["game"]]) for (const theme of ["light", "dark"]) {
+    for (const [style, tint] of [["modern"], ["skeuo", "soft"], ["skeuo", "vivid"], ["brutal"]]) for (const theme of ["light", "dark"]) {
       await p.click("[data-tab=settings]");
       await p.selectOption("#setStyle", style); await p.selectOption("#setTheme", theme);
       if (tint) await p.selectOption("#setTint", tint);
@@ -2648,43 +2649,301 @@ spec("H6", "Rétro : couleurs vives comme Retroma (fond coloré, cartes teintée
   return p;
 });
 
-spec("H7", "style Jeu : icônes dessinées à la place des emojis, partout, et lisible en clair comme en sombre", async () => {
-  const p = await openPhone();
-  await add(p, "Répondre aux emails 15m"); await add(p, "Courses 30m"); await add(p, "Faire le suivi 10m"); await add(p, "Nettoyer la cage d'Alvin 20m");
+spec("H4", "style Jeu retiré : absent des réglages, un appareil qui l'utilisait s'ouvre en Moderne avec ses emojis", async () => {
+  const p = await open({ storage: JSON.stringify({ version: 3, lists: [{ id: "main", name: "Ma liste", tasks: [{ id: "a", title: "Emails", emoji: "📧", minutes: 10, spentSec: 0 }] }], settings: { style: "game", theme: "dark" } }) });
+  eq(await p.evaluate(() => [document.documentElement.dataset.style, document.documentElement.dataset.theme]), ["modern", "dark"]);
+  eq(await text(p, "#nowEmoji"), "📧");
   await p.click("[data-tab=settings]");
-  eq(await p.locator("#setStyle option[value=game]").textContent(), "Jeu");
-  await p.selectOption("#setStyle", "game"); await p.selectOption("#setTheme", "light");
-  eq(await p.evaluate(() => document.documentElement.dataset.style), "game");
-  await p.click("[data-tab=list]");
-  const gi = (sel) => p.locator(sel).evaluateAll((els) => els.map((e) => { const g = e.querySelector(".gi[data-gi] svg") && e.querySelector(".gi").dataset.gi; return g || "texte:" + e.textContent.trim(); }));
-  eq(await gi("#nowEmoji"), ["mail"]);
-  eq(await gi("#taskList .task-card .task-emoji"), ["cart", "pin", "broom"]);
-  // l'emoji choisi pilote l'icône
-  await p.locator("#taskList .task-card").first().locator("[data-action=emoji]").click();
-  await p.fill("#emojiSearch", "café");
-  await p.locator("#emojiGrid .emoji-opt", { hasText: "☕" }).first().click();
-  if (await p.locator("#tsSave").isVisible()) await p.click("#tsSave");
-  eq((await gi("#taskList .task-card .task-emoji"))[0], "coffee");
-  const font = await p.evaluate(() => getComputedStyle(document.body).fontFamily);
-  assert(/Fredoka/.test(font), "police ronde : " + font);
-  await axe(p, "jeu clair");
-  // vue maximisée, terminées
-  await p.click("#nowToggle"); await p.click("#nowFocus");
-  eq(await gi("#focusEmoji"), ["mail"]);
+  eq(await p.locator("#setStyle option").evaluateAll((els) => els.map((e) => e.value)), ["modern", "skeuo", "brutal"]);
+  eq(await p.inputValue("#setStyle"), "modern");
+  return p;
+});
+
+// ================================================================ v32 — planning (T0 : mardi 17 novembre 2026, 9 h)
+const AGENDA = [
+  { id: "2026-11-16", label: "télétravail", blocks: [{ start: "08:00", end: "09:30", title: "Parcours dev", kind: "study" }] },
+  { id: "2026-11-17", label: "Nickel", blocks: [
+    { start: "06:30", end: "08:00", title: "Routine du matin", kind: "routine" }, { start: "08:00", end: "12:00", title: "Travail", kind: "work", note: "réunion à 10 h" },
+    { start: "12:00", end: "13:00", title: "Sport", kind: "sport" }, { start: "13:00", end: "13:15", title: "Soin <b>d'Alvin</b>", kind: "pet" },
+    { start: "14:00", end: "15:00", title: "Piano", kind: "music" }, { start: "15:00", end: "16:00", title: "Lessives", kind: "chores" }, { start: "16:00", end: "17:00", title: "Repos", kind: "free" },
+    { start: "17:00", end: "18:00", title: "Dentiste", kind: "other" }, { start: "18:00", end: "20:00", title: "Ciné", kind: "outing" }, { start: "20:00", end: "24:00", title: "Dîner + film", kind: "film" }] },
+  { id: "2026-11-24", blocks: [{ start: "10:00", end: "11:00", title: "Semaine d'après", kind: "other" }] },
+];
+const withAgenda = (settings = {}) => JSON.stringify({ version: 3, lists: [{ id: "main", name: "Ma liste", tasks: [] }], agenda: AGENDA, settings });
+const inWeek = (p) => p.locator("#agGrid .ag-col").evaluateAll((els) => els.map((e) => [...e.querySelectorAll(".ag-title")].map((x) => x.textContent)));
+
+spec("P1", "semaine : sept jours, aujourd'hui en avant avec l'heure, semaines précédente et suivante", async () => {
+  const p = await open({ storage: withAgenda() });
+  await p.click("nav.tabbar [data-tab=agenda]");
+  eq(await text(p, "#agTitle"), "16 – 22 novembre");
+  const week = await inWeek(p);
+  eq(week.length, 7);
+  eq(week[0], ["Parcours dev"]);
+  eq(week[1].length, 10);
+  eq(week[1][3], "Soin <b>d'Alvin</b>", "titre affiché tel quel, jamais comme du HTML");
+  eq(await p.locator(".ag-day[aria-current=date]").getAttribute("data-date"), "2026-11-17");
+  const box = async (sel) => p.locator(sel).first().boundingBox();
+  const line = await box("#agNow"), col = await box(".ag-col.today"), work = await box(".ag-col.today .ag-block[data-kind=work]");
+  assert(Math.abs(line.y - (work.y + work.height / 4)) < 3, "trait à 9 h, au quart du bloc 8 h – 12 h");
+  assert(Math.abs(line.x - col.x) < 2 && Math.abs(line.width - col.width) < 2, "trait dans la colonne d'aujourd'hui");
+  const area = await box("#agScroll");
+  assert(line.y > area.y && line.y < area.y + area.height && col.x < area.x + area.width / 2, "ouvert sur aujourd'hui et maintenant");
+  await p.clock.runFor(3600000);
+  const later = await box("#agNow"), work2 = await box(".ag-col.today .ag-block[data-kind=work]");
+  assert(Math.abs(later.y - (work2.y + work2.height / 2)) < 3, "le trait avance avec l'heure");
+  assert(await p.locator("#agToday").isHidden(), "pas de bouton Aujourd'hui sur la semaine en cours");
+  await p.click("#agNext");
+  eq(await text(p, "#agTitle"), "23 – 29 novembre");
+  eq((await inWeek(p))[1], ["Semaine d'après"]);
+  await p.click("#agNext");
+  eq(await text(p, "#agTitle"), "30 nov. – 6 déc.");
+  assert(await p.locator("#agEmpty").isVisible(), "semaine vide");
+  await p.click("#agToday");
+  eq(await text(p, "#agTitle"), "16 – 22 novembre");
+  return p;
+});
+spec("P2", "jour : horaires et précisions, ouvert depuis l'en-tête d'un jour, choix gardé", async () => {
+  const p = await open({ storage: withAgenda() });
+  await p.click("nav.tabbar [data-tab=agenda]");
+  await p.click(".ag-day[data-date='2026-11-17']");
+  eq(await text(p, "#agTitle"), "Mardi 17 novembre");
+  eq(await text(p, "#agLabel"), "Nickel");
+  eq((await inWeek(p)).length, 1);
+  const work = p.locator(".ag-block[data-kind=work]");
+  eq(await work.locator(".ag-hours").textContent(), "8h–12h");
+  assert(await work.locator(".ag-note").isVisible(), "précision visible");
+  await p.click("#agPrev");
+  eq(await inWeek(p), [["Parcours dev"]]);
+  await p.reload({ waitUntil: "domcontentloaded" });
+  await p.waitForSelector("#app[data-ready='1']");
+  eq(await text(p, "#agTitle"), "Mardi 17 novembre", "vue Jour gardée, sur aujourd'hui");
+  await p.click("#agMode [data-mode=week]");
+  eq((await inWeek(p)).length, 7);
+  return p;
+});
+spec("P3", "planning refait par Claude pendant que l'appli est ouverte : affiché aussitôt", async () => {
+  const initial = JSON.parse(withAgenda());
+  const p = await open({ db: { initial: { ...initial, updatedAtMs: T0.getTime() - 5000, writer: "x" } } });
+  await p.click("nav.tabbar [data-tab=agenda]");
+  eq((await inWeek(p))[2], []);
+  await p.evaluate((s) => window.__dbPush(s), { ...initial, agenda: [...AGENDA, { id: "2026-11-18", blocks: [{ start: "09:00", end: "10:00", title: "Certif", kind: "study" }] }], updatedAtMs: T0.getTime() + 500, writer: "claude-connecteur" });
+  await p.clock.runFor(500);
+  eq((await inWeek(p))[2], ["Certif"]);
+  return p;
+});
+spec("P1", "planning : rien ne déborde de 320 à 1280 px, accessible dans tous les styles", async () => {
+  let p;
+  for (const style of ["modern", "skeuo", "brutal"]) for (const theme of ["light", "dark"]) {
+    if (p) await p.context().close();
+    p = await open({ storage: withAgenda({ style, theme }) });
+    await p.click("nav.tabbar [data-tab=agenda]");
+    for (const w of [320, 412, 1280]) {
+      await p.setViewportSize({ width: w, height: 760 });
+      await p.clock.runFor(300);
+      const bad = await p.evaluate(() => {
+        const out = document.documentElement.scrollWidth > innerWidth + 1 ? ["page"] : [];
+        document.querySelectorAll("nav.tabbar button").forEach((b) => { if (b.scrollWidth > b.clientWidth + 1) out.push("onglet " + b.textContent); });
+        if (document.getElementById("main").scrollHeight > document.getElementById("main").clientHeight + 1) out.push("double défilement");
+        return out;
+      });
+      eq(bad, [], `${style}, largeur ${w} :`);
+    }
+    await p.setViewportSize({ width: 412, height: 860 });
+    await axe(p, `semaine ${style} ${theme}`);
+    await p.click("#agMode [data-mode=day]");
+    await axe(p, `jour ${style} ${theme}`);
+  }
+  return p;
+});
+
+// ================================================================ v34 — bonnes pratiques du web
+/** Un serveur à part, dont on peut couper ou casser les réponses, et une page contrôlée par le service worker. */
+async function openWithServiceWorker() {
+  const ctl = { mode: "ok", hits: [] };
+  const srv = http.createServer((req, res) => {
+    if (ctl.mode === "muet") return; // le réseau est là, mais rien ne répond
+    if (ctl.mode === "500") { res.writeHead(500, { "content-type": "text/html" }); return res.end("<h1>Erreur 500</h1>"); }
+    server.emit("request", req, res);
+  });
+  await new Promise((r) => srv.listen(0, r));
+  const url = `http://127.0.0.1:${srv.address().port}/`;
+  const context = await browser.newContext({ viewport: { width: 420, height: 860 } });
+  context.setDefaultTimeout(9000);
+  const page = await context.newPage();
+  page.errors = [];
+  for (let i = 0; i < 2; i++) {
+    await page.goto(url, { waitUntil: "commit" });
+    await page.waitForSelector("#app[data-ready='1']");
+    await page.evaluate(() => navigator.serviceWorker.ready);
+  }
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  return { page, ctl, url, stop: () => { srv.closeAllConnections(); srv.close(); } };
+}
+spec("S4", "réseau qui ne répond pas : l'appli s'ouvre avec la copie de l'appareil", async () => {
+  const { page: p, ctl, url, stop } = await openWithServiceWorker();
+  ctl.mode = "muet";
+  const t = Date.now();
+  await p.goto(url, { waitUntil: "commit" });
+  await p.waitForSelector("#app[data-ready='1']");
+  assert(Date.now() - t < 6000, `ouverte en ${Date.now() - t} ms`);
+  stop();
+  return p;
+});
+spec("S4", "erreur 500 du serveur : jamais affichée ni gardée, même hors ligne ensuite", async () => {
+  const { page: p, ctl, url, stop } = await openWithServiceWorker();
+  ctl.mode = "500";
+  await p.goto(url, { waitUntil: "commit" });
+  await p.waitForSelector("#app[data-ready='1']");
+  stop();
+  await p.goto(url, { waitUntil: "commit" });
+  await p.waitForSelector("#app[data-ready='1']");
+  return p;
+});
+spec("S5", "polices dans l'appli : aucun appel à un autre site, disponibles dans les trois styles", async () => {
+  const p = await open();
+  const outside = [];
+  p.on("request", (r) => { if (!r.url().startsWith("http://127.0.0.1")) outside.push(r.url()); });
+  await p.reload();
+  await p.waitForSelector("#app[data-ready='1']");
+  await p.click("[data-tab=settings]");
+  for (const [style, family] of [["modern", "Manrope"], ["modern", "Space Mono"], ["skeuo", "Atkinson Hyperlegible"], ["brutal", "Space Grotesk"]]) {
+    await p.selectOption("#setStyle", style);
+    const n = await p.evaluate(async (f) => (await document.fonts.load(`700 16px "${f}"`, "Été")).length, family);
+    assert(n > 0, `police ${family} absente`);
+  }
+  eq(outside, []);
+  return p;
+});
+spec("I3", "connexion : modale, focus dedans, raccourcis coupés, Échap ferme, vrai formulaire", async () => {
+  const p = await openFirebase({ users: { "flo@ex.fr": { pw: "secret1", uid: "u1" } } });
+  await p.waitForSelector("#authSheet[open]");
   await p.keyboard.press("Escape");
-  await p.click("#nowDone");
-  await p.click("[data-tab=done]");
-  eq((await gi("#doneList .row-emoji"))[0], "mail");
+  assert(await p.locator("#authSheet").isHidden(), "Échap ferme la connexion");
+  await add(p, "A 5m"); await add(p, "B 5m");
+  await p.click("[data-tab=settings]");
+  await p.click("#signIn");
+  assert(await p.evaluate(() => document.activeElement.closest("#authSheet") !== null), "focus dans la fenêtre");
+  await p.locator("#authClose").focus();
+  await p.keyboard.press("t");
+  await p.keyboard.press("1");
+  for (let i = 0; i < 12; i++) {
+    await p.keyboard.press("Tab");
+    assert(await p.evaluate(() => document.activeElement === document.body || !!document.activeElement.closest("#authSheet")), "Tab ne sort pas dans la page");
+  }
+  await p.fill("#authEmail", "flo@ex.fr");
+  await p.fill("#authPassword", "secret1");
+  await p.press("#authPassword", "Enter");
+  await p.waitForSelector("#authSheet", { state: "hidden" });
+  eq(await text(p, "#accountEmail"), "flo@ex.fr");
+  return p;
+});
+spec("I3", "raccourcis coupés derrière la connexion : aucune tâche terminée", async () => {
+  const p = await openFirebase({});
+  await p.waitForSelector("#authSheet[open]");
+  await p.click("#authSkip");
+  await add(p, "A 5m"); await add(p, "B 5m");
+  await p.click("[data-tab=settings]");
+  await p.click("#signIn");
+  await p.evaluate(() => document.activeElement.blur());
+  await p.keyboard.press("t");
+  await p.keyboard.press("Escape");
+  await p.click("[data-tab=list]");
+  eq(await titlesOf(p), ["A", "B"]);
+  return p;
+});
+spec("I3", "toutes les fenêtres sont des <dialog> nommés ; focus rendu, clic à côté, glisser depuis un champ", async () => {
+  const p = await open();
+  eq(await p.evaluate(() => [...document.querySelectorAll(".scrim")].filter((x) => x.tagName !== "DIALOG" || !document.getElementById(x.getAttribute("aria-labelledby"))).map((x) => x.id)), []);
+  await add(p, "A 5m");
+  await p.click("#nowMenu");
+  assert(await p.evaluate(() => document.getElementById("taskSheet").matches(":modal")), "fiche modale");
+  await p.keyboard.press("Escape");
+  assert(await p.locator("#taskSheet").isHidden(), "fermée");
+  eq(await p.evaluate(() => document.activeElement.id), "nowMenu", "focus rendu");
+  await p.click("#nowMenu");
+  // sélection de texte commencée dans le titre et relâchée à côté : la fiche reste ouverte
+  const box = await p.locator("#tsTitle").boundingBox();
+  await p.mouse.move(box.x + 20, box.y + 10); await p.mouse.down(); await p.mouse.move(200, 20); await p.mouse.up();
+  assert(await p.locator("#taskSheet").isVisible(), "reste ouverte");
+  await p.mouse.click(200, 20);
+  assert(await p.locator("#taskSheet").isHidden(), "clic à côté");
+  return p;
+});
+spec("I3", "Échap pendant une confirmation : rien n'est supprimé, et la suivante marche", async () => {
+  const p = await open();
+  await newList(p, "Deux");
+  await p.click("#listMenu"); await p.click("#listDelete");
+  await p.keyboard.press("Escape");
+  eq(await chipNames(p), ["Ma liste", "Deux"]);
+  await p.click("#listMenu"); await p.click("#listDelete"); await p.click("#confirmOk");
+  eq(await chipNames(p), ["Ma liste"]);
+  return p;
+});
+spec("N5", "Retour (Android) : ferme la fenêtre, puis la vue maximisée, sinon laisse sortir", async () => {
+  const p = await open();
+  await add(p, "A 5m");
+  const back = () => p.evaluate(() => window.sablierRetour());
+  eq(await back(), false);
+  await p.click("#nowFocus");
+  eq(await back(), true);
+  assert(await p.locator("#viewList").isVisible(), "retour à la liste");
+  await p.click("#nowMenu");
+  eq(await back(), true);
+  assert(await p.locator("#taskSheet").isHidden(), "fiche fermée");
+  eq(await back(), false);
+  return p;
+});
+spec("I4", "monter / descendre au clavier : le focus suit la tâche ; à la souris, Espace reste le minuteur", async () => {
+  const p = await open();
+  for (const t of ["A", "B", "C", "D"]) await add(p, t + " 5m");
+  const focused = () => p.evaluate(() => { const e = document.activeElement; return [e.dataset.action || "", e.closest(".task-card")?.querySelector(".task-title").value || ""]; });
+  await card(p, 0).locator("[data-action=emoji]").focus();
+  await p.keyboard.press("Shift+Tab"); // bouton « Tout en bas » de B
+  await p.keyboard.press("Shift+Tab"); // « Descendre »
+  eq(await focused(), ["down", "B"]);
+  await p.keyboard.press("Enter");
+  eq(await titlesOf(p), ["A", "C", "B", "D"]);
+  eq(await focused(), ["down", "B"]);
+  await p.keyboard.press("Enter");
+  eq(await titlesOf(p), ["A", "C", "D", "B"]);
+  eq(await focused(), ["up", "B"], "en bout de liste, le bouton opposé");
+  await p.evaluate(() => document.activeElement.blur());
+  await card(p, 0).locator("[data-action=down]").click();
+  eq(await focused(), ["", ""], "souris : le focus n'est pas repris");
+  return p;
+});
+spec("I4", "le bandeau « Annuler » attend tant que le focus est dedans", async () => {
+  const p = await open();
+  await add(p, "A 5m");
+  await p.click("#nowDelete");
+  await p.locator("#toastUndo").focus();
+  await p.clock.runFor(20000);
+  assert(await p.locator("#toast").isVisible(), "bandeau gardé");
+  await p.locator("#quickAdd").focus();
+  await p.clock.runFor(7000);
+  assert(await p.locator("#toast").isHidden(), "bandeau parti ensuite");
+  return p;
+});
+spec("L2", "fenêtre des listes accessible", async () => {
+  const p = await open();
+  await newList(p, "Deux");
+  await p.click("#listPicker");
+  await axe(p, "listes");
+  return p;
+});
+spec("H8", "thème, style et couleurs appliqués avant le premier affichage", async () => {
+  const p = await open();
   await p.click("[data-tab=settings]");
   await p.selectOption("#setTheme", "dark");
-  await p.click("[data-tab=list]");
-  const rim = await p.locator("#taskList .task-card .task-emoji .gi svg").first().evaluate((e) => getComputedStyle(e).filter);
-  assert(/drop-shadow/.test(rim), "liseré d'autocollant en sombre : " + rim);
-  await axe(p, "jeu sombre");
-  // retour au style moderne : les emojis reviennent
-  await p.click("[data-tab=settings]"); await p.selectOption("#setStyle", "modern"); await p.click("[data-tab=list]");
-  eq(await text(p, "#nowEmoji"), "☕");
-  eq(await p.locator("#app .gi").evaluateAll((els) => els.filter((e) => e.getClientRects().length).map((e) => e.parentElement.id || e.parentElement.className)), [], "plus aucune icône visible hors du style Jeu");
+  await p.selectOption("#setStyle", "brutal");
+  await p.locator("#setAccent [data-accent=blue]").click();
+  const look = () => p.evaluate(() => [getComputedStyle(document.body).backgroundColor, getComputedStyle(document.documentElement).getPropertyValue("--accent"), document.documentElement.dataset.style]);
+  const wanted = await look();
+  await p.route("**/app.js", () => {}); // le script de l'appli n'arrive jamais
+  await p.goto(URL_, { waitUntil: "commit" });
+  await p.waitForSelector("#main", { state: "attached" });
+  await p.waitForFunction(() => document.styleSheets.length > 0);
+  eq(await look(), wanted);
   return p;
 });
 
@@ -2694,7 +2953,7 @@ const known = new Set(SPECS.map((s) => s.id));
 let failed = 0;
 const results = [];
 for (const t of tests) {
-  if (only && !t.id.startsWith(only)) continue;
+  if (only && !only.split(",").some((x) => t.id.startsWith(x))) continue;
   let page;
   try {
     if (!known.has(t.id)) throw new Error("spec inconnue");

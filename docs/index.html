@@ -5,8 +5,23 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#F1F4F1">
 <title>Sablier</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Space+Mono:wght@400;700&display=swap">
+<meta name="color-scheme" content="light dark">
+<link rel="preload" href="fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="app.css">
+<script>
+  // Apparence de la dernière ouverture (enregistrée par ui/theme.ts), appliquée avant le premier affichage : pas d'éclair clair.
+  // Après app.css : ces variables remplacent celles de la feuille de style.
+  try {
+    const look = JSON.parse(localStorage.getItem("sablier.look"));
+    if (look) {
+      Object.assign(document.documentElement.dataset, look.data);
+      const vars = document.createElement("style");
+      vars.id = "paletteVars";
+      vars.textContent = look.palette;
+      document.head.append(vars);
+    }
+  } catch { /* rien d'enregistré : thème du système */ }
+</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -101,6 +116,25 @@
       </div>
     </section>
 
+    <!-- ======================= Planning (grosse maille) ======================= -->
+    <section id="viewAgenda" hidden>
+      <h2 class="visually-hidden">Planning</h2>
+      <div class="ag-top">
+        <div class="segmented" id="agMode" role="group" aria-label="Affichage du planning">
+          <button type="button" data-mode="day" aria-pressed="false">Jour</button>
+          <button type="button" data-mode="week" aria-pressed="true">Semaine</button>
+        </div>
+        <div class="ag-nav">
+          <button class="chip-arrow" id="agPrev" aria-label="Semaine précédente" data-icon="chevL"></button>
+          <p class="ag-period" aria-live="polite"><span id="agTitle"></span><small id="agLabel" hidden></small></p>
+          <button class="text-btn" id="agToday" hidden>Aujourd'hui</button>
+          <button class="chip-arrow" id="agNext" aria-label="Semaine suivante" data-icon="chevR"></button>
+        </div>
+      </div>
+      <p class="empty-hint" id="agEmpty" hidden>Rien de prévu</p>
+      <div class="ag-scroll" id="agScroll" tabindex="0" role="region" aria-label="Emploi du temps"><div class="ag-grid" id="agGrid"></div></div>
+    </section>
+
     <!-- ======================= Plus tard ======================= -->
     <section id="viewLater" hidden>
       <h2 class="view-title">Plus tard</h2>
@@ -192,7 +226,7 @@
           <select id="setTheme"><option value="auto">Automatique</option><option value="light">Clair</option><option value="dark">Sombre</option></select>
         </label>
         <label class="setting"><span>Style</span>
-          <select id="setStyle"><option value="modern">Moderne</option><option value="skeuo">Rétro</option><option value="brutal">Néobrutaliste</option><option value="game">Jeu</option></select>
+          <select id="setStyle"><option value="modern">Moderne</option><option value="skeuo">Rétro</option><option value="brutal">Néobrutaliste</option></select>
         </label>
         <label class="setting" id="tintRow" hidden><span>Intensité des couleurs</span>
           <select id="setTint"><option value="soft">Douces</option><option value="vivid">Vives (comme Retroma)</option></select>
@@ -263,6 +297,7 @@
 
   <nav class="tabbar" id="tabbar">
     <button data-tab="list" data-icon="list"><span>Liste</span></button>
+    <button data-tab="agenda" data-icon="calendar"><span>Planning</span></button>
     <button data-tab="later" data-icon="later"><span>Plus tard</span></button>
     <button data-tab="done" data-icon="done"><span>Terminées</span></button>
     <button data-tab="routines" data-icon="repeat"><span>Routines</span></button>
@@ -271,8 +306,8 @@
 </div>
 
 <!-- ======================= Fenêtres ======================= -->
-<div class="scrim" id="taskSheet" hidden>
-  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="tsHeading">
+<dialog class="scrim" id="taskSheet" aria-labelledby="tsHeading">
+  <div class="sheet">
     <div class="grabber" aria-hidden="true"></div>
     <div class="sheet-head"><h3 id="tsHeading">Modifier la tâche</h3><button class="icon-btn" id="tsClose" aria-label="Fermer" data-icon="x"></button></div>
     <div class="ts-edit">
@@ -306,10 +341,10 @@
     </div>
     <div class="ts-move" id="tsMove"></div>
   </div>
-</div>
+</dialog>
 
-<div class="scrim" id="listSheet" hidden>
-  <div class="sheet" role="dialog" aria-labelledby="listSheetTitle">
+<dialog class="scrim" id="listSheet" aria-labelledby="listSheetTitle">
+  <div class="sheet">
     <div class="grabber" aria-hidden="true"></div>
     <div class="sheet-head"><h3 id="listSheetTitle">Nouvelle liste</h3><button class="icon-btn" id="listClose" aria-label="Fermer" data-icon="x"></button></div>
     <input type="text" id="listName" placeholder="Ex. Boulot, Cuisine, Ménage…" autocomplete="off" aria-labelledby="listSheetTitle">
@@ -319,10 +354,10 @@
       <button id="listDelete" class="danger">Supprimer la liste</button>
     </div>
   </div>
-</div>
+</dialog>
 
-<div class="scrim" id="routineMenu" hidden>
-  <div class="sheet" role="dialog" aria-labelledby="routineMenuTitle">
+<dialog class="scrim" id="routineMenu" aria-labelledby="routineMenuTitle">
+  <div class="sheet">
     <div class="grabber" aria-hidden="true"></div>
     <div class="sheet-head"><h3 id="routineMenuTitle"></h3><button class="icon-btn" id="rmClose" aria-label="Fermer" data-icon="x"></button></div>
     <div class="menu-list">
@@ -332,10 +367,10 @@
       <button data-rm="delete" class="danger">Supprimer la routine</button>
     </div>
   </div>
-</div>
+</dialog>
 
-<div class="scrim" id="dataSheet" hidden>
-  <div class="sheet" role="dialog" aria-labelledby="dataTitle">
+<dialog class="scrim" id="dataSheet" aria-labelledby="dataTitle">
+  <div class="sheet">
     <div class="grabber" aria-hidden="true"></div>
     <div class="sheet-head"><h3 id="dataTitle">Mes données</h3><button class="icon-btn" id="dataClose" aria-label="Fermer" data-icon="x"></button></div>
     <p class="sheet-note" id="dataHelp"></p>
@@ -344,10 +379,10 @@
     <button class="btn primary block" id="dataCopy">Copier</button>
     <button class="btn primary block" id="dataApply" hidden>Importer ces données</button>
   </div>
-</div>
+</dialog>
 
-<div class="scrim" id="fbConfigSheet" hidden>
-  <div class="sheet" role="dialog" aria-labelledby="fbConfigTitle">
+<dialog class="scrim" id="fbConfigSheet" aria-labelledby="fbConfigTitle">
+  <div class="sheet">
     <div class="grabber" aria-hidden="true"></div>
     <div class="sheet-head"><h3 id="fbConfigTitle">Configurer la synchronisation</h3><button class="icon-btn" id="fbConfigClose" aria-label="Fermer" data-icon="x"></button></div>
     <p class="sheet-note">Console Firebase → ⚙️ Paramètres du projet → Vos applications → ton appli Web → « Configuration ». Copie tout le bloc <code>firebaseConfig</code> et colle-le ici (à faire une fois sur chaque appareil).</p>
@@ -356,34 +391,37 @@
     <button class="btn primary block" id="fbConfigSave">Enregistrer et se connecter</button>
     <button class="back-btn" id="fbConfigClear" style="align-self:center" hidden>Oublier la configuration de cet appareil</button>
   </div>
-</div>
+</dialog>
 
-<div class="scrim" id="authSheet" hidden>
-  <div class="sheet" role="dialog" aria-labelledby="authTitle">
+<dialog class="scrim" id="authSheet" aria-labelledby="authTitle">
+  <div class="sheet">
     <div class="grabber" aria-hidden="true"></div>
-    <h3 id="authTitle">Synchroniser tes appareils</h3>
-    <input type="email" id="authEmail" placeholder="E-mail" autocomplete="email" inputmode="email" aria-label="E-mail">
-    <input type="password" id="authPassword" placeholder="Mot de passe (6 caractères min.)" autocomplete="current-password" aria-label="Mot de passe">
-    <p class="error" id="authError" hidden></p>
-    <div class="sheet-actions">
-      <button class="btn ghost" id="authCreate">Créer un compte</button>
-      <button class="btn primary" id="authLogin">Se connecter</button>
-    </div>
+    <div class="sheet-head"><h3 id="authTitle">Synchroniser tes appareils</h3><button class="icon-btn" id="authClose" aria-label="Fermer" data-icon="x"></button></div>
+    <form class="auth-form" id="authForm">
+      <label class="field"><span>E-mail</span><input type="email" id="authEmail" name="email" autocomplete="username" spellcheck="false" enterkeyhint="next" required></label>
+      <label class="field"><span>Mot de passe</span><input type="password" id="authPassword" name="password" autocomplete="current-password" enterkeyhint="go" aria-describedby="authHint authError" required></label>
+      <p class="sheet-note" id="authHint">6 caractères minimum.</p>
+      <p class="error" id="authError" role="alert" hidden></p>
+      <div class="sheet-actions">
+        <button type="button" class="btn ghost" id="authCreate">Créer un compte</button>
+        <button type="submit" class="btn primary" id="authLogin">Se connecter</button>
+      </div>
+    </form>
     <button class="back-btn" id="authSkip" style="align-self:center">Continuer sans compte</button>
   </div>
-</div>
+</dialog>
 
-<div class="scrim" id="listsSheet" hidden>
-  <div class="sheet tall" role="dialog" aria-modal="true" aria-labelledby="listsTitle">
+<dialog class="scrim" id="listsSheet" aria-labelledby="listsTitle">
+  <div class="sheet tall">
     <div class="grabber" aria-hidden="true"></div>
     <div class="sheet-head"><h3 id="listsTitle">Listes</h3><button class="icon-btn" id="listsClose" aria-label="Fermer" data-icon="x"></button></div>
-    <div class="lists-options" id="listBar" role="list"></div>
+    <div class="lists-options" id="listBar" role="group" aria-labelledby="listsTitle"></div>
     <button class="btn ghost block" id="addList" data-icon="plus"><span>Nouvelle liste</span></button>
   </div>
-</div>
+</dialog>
 
-<div class="scrim" id="deadlineSheet" hidden>
-  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="dlTitle">
+<dialog class="scrim" id="deadlineSheet" aria-labelledby="dlTitle">
+  <div class="sheet">
     <div class="grabber" aria-hidden="true"></div>
     <div class="sheet-head"><h3 id="dlTitle">Heure de fin voulue</h3><button class="icon-btn" id="dlClose" aria-label="Fermer" data-icon="x"></button></div>
     <p class="sheet-note" id="dlNote"></p>
@@ -394,10 +432,10 @@
       <button class="btn primary" id="dlSave">Enregistrer</button>
     </div>
   </div>
-</div>
+</dialog>
 
-<div class="scrim" id="launchSheet" hidden>
-  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="launchTitle">
+<dialog class="scrim" id="launchSheet" aria-labelledby="launchTitle">
+  <div class="sheet">
     <div class="grabber" aria-hidden="true"></div>
     <div class="sheet-head"><h3 id="launchTitle"></h3><button class="icon-btn" id="launchClose" aria-label="Fermer" data-icon="x"></button></div>
     <div class="segmented" role="group" aria-label="Quand">
@@ -409,33 +447,33 @@
     <p class="dl-preview" id="launchInfo" aria-live="polite"></p>
     <button class="btn primary block" id="launchGo">Lancer</button>
   </div>
-</div>
+</dialog>
 
-<div class="scrim" id="emojiSheet" hidden>
-  <div class="sheet tall" role="dialog" aria-modal="true" aria-labelledby="emojiSheetTitle">
+<dialog class="scrim" id="emojiSheet" aria-labelledby="emojiSheetTitle">
+  <div class="sheet tall">
     <div class="grabber" aria-hidden="true"></div>
     <div class="sheet-head"><h3 id="emojiSheetTitle">Emoji</h3><button class="icon-btn" id="emojiSheetClose" aria-label="Fermer" data-icon="x"></button></div>
     <div id="emojiSheetBody"></div>
   </div>
-</div>
+</dialog>
 
-<div class="scrim" id="shortcutsSheet" hidden>
-  <div class="sheet tall" role="dialog" aria-modal="true" aria-labelledby="scTitle">
+<dialog class="scrim" id="shortcutsSheet" aria-labelledby="scTitle">
+  <div class="sheet tall">
     <div class="grabber" aria-hidden="true"></div>
     <div class="sheet-head"><h3 id="scTitle">Raccourcis et gestes</h3><button class="icon-btn" id="scClose" aria-label="Fermer" data-icon="x"></button></div>
     <div class="shortcuts" id="shortcutsBody"></div>
   </div>
-</div>
+</dialog>
 
-<div class="scrim" id="confirmSheet" hidden>
-  <div class="sheet" role="alertdialog" aria-labelledby="confirmMsg">
+<dialog class="scrim" id="confirmSheet" role="alertdialog" aria-labelledby="confirmMsg">
+  <div class="sheet">
     <h3 id="confirmMsg"></h3>
     <div class="sheet-actions">
       <button class="btn ghost" id="confirmCancel">Annuler</button>
       <button class="btn primary" id="confirmOk">Confirmer</button>
     </div>
   </div>
-</div>
+</dialog>
 
 <div class="celebrate" id="celebrate" hidden>
   <div class="card"><div class="big">🎉</div><h2 id="celebrateTitle">Liste terminée !</h2><p id="celebrateSub"></p></div>

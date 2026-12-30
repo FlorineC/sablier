@@ -11,7 +11,7 @@ const SHORTCUTS: Array<[group: string, rows: Array<[keys: string, what: string]>
     ["Espace", "Démarrer / mettre en pause"], ["T", "Terminer la tâche en cours"], ["S", "Passer (envoyer en fin de liste)"],
     ["L", "Mettre la tâche en cours « Plus tard »"], ["E", "Modifier la tâche en cours"], ["+ / −", "Ajouter / retirer 5 minutes"],
     ["H", "Heure de fin voulue"], ["F", "Vue maximisée"], ["[ / ]", "Liste précédente / suivante"],
-    ["1 à 5", "Onglets : Liste, Plus tard, Terminées, Routines, Réglages"], ["?", "Cette page"], ["Échap", "Fermer une fenêtre, quitter la vue maximisée, annuler une saisie"],
+    ["1 à 6", "Onglets : Liste, Planning, Plus tard, Terminées, Routines, Réglages"], ["?", "Cette page"], ["Échap", "Fermer une fenêtre, quitter la vue maximisée, annuler une saisie"],
   ]],
   ["Gestes", [
     ["Toucher l'horloge", "Taper le temps restant (25, 19:30, 1:02:03)"], ["Toucher l'emoji", "Choisir un autre emoji"],

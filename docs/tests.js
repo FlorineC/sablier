@@ -72,6 +72,11 @@ var SPECS = [
   { id: "F4", group: "Routines", title: "Charger dans la liste ouverte", detail: "Ajouter (en bas ou en haut de la liste selon le r\xE9glage \xAB Charger une routine \xBB, en haut = juste apr\xE8s la t\xE2che en cours), ou remplacer (avec confirmation int\xE9gr\xE9e \xE0 la page)." },
   { id: "F5", group: "Routines", title: "Enregistrer une liste comme routine", detail: "Copie la liste ouverte (titres, emojis, dur\xE9es) dans une nouvelle routine." },
   { id: "F6", group: "Routines", title: "Supprimer une routine", detail: "Avec confirmation et possibilit\xE9 d'annuler." },
+  // ---------- P. Planning ----------
+  { id: "P1", group: "Planning", title: "Semaine en grosse maille", detail: "L'onglet Planning montre la semaine du lundi au dimanche comme un emploi du temps d'\xE9cole : une colonne par jour, les heures \xE0 gauche, un bloc de couleur par grande activit\xE9 (routine, travail, cours, sport, film\u2026), pas le d\xE9tail des t\xE2ches. Le jour d'aujourd'hui est mis en avant, avec un trait \xE0 l'heure qu'il est. Les fl\xE8ches \u2039 \u203A changent de semaine, \xAB Aujourd'hui \xBB y revient." },
+  { id: "P2", group: "Planning", title: "Journ\xE9e en grosse maille", detail: "Le m\xEAme planning pour un seul jour, avec les horaires et les pr\xE9cisions de chaque bloc. On passe de Semaine \xE0 Jour par l'interrupteur, ou en touchant l'en-t\xEAte d'un jour. Le dernier choix est gard\xE9 sur l'appareil." },
+  { id: "P3", group: "Planning", title: "Planning \xE9crit par Claude", detail: "Le connecteur lit (get_week) et \xE9crit (write_week) les blocs des jours qu'on lui donne, sans toucher aux autres jours ni aux listes de t\xE2ches : la semaine est refaite \xE0 chaque planification. Blocs v\xE9rifi\xE9s (heures, cat\xE9gorie, pas de chevauchement). Gard\xE9 : 4 semaines pass\xE9es, 9 \xE0 venir." },
+  { id: "P4", group: "Planning", title: "Planning synchronis\xE9", detail: "Le planning est enregistr\xE9 et synchronis\xE9 avec le reste. Deux appareils (ou Claude) qui changent des jours diff\xE9rents gardent chacun leur changement ; une donn\xE9e ab\xEEm\xE9e est ignor\xE9e." },
   // ---------- G. Persistance ----------
   { id: "G1", group: "Persistance", title: "Sauvegarde locale", detail: "Chaque changement est enregistr\xE9 dans le navigateur ; un rechargement restaure listes, minuteurs, routines et r\xE9glages." },
   { id: "G2", group: "Persistance", title: "Synchronisation entre appareils", detail: "La base partag\xE9e est charg\xE9e au d\xE9marrage (jamais \xE9cras\xE9e par un \xE9tat vide) et re\xE7oit les changements, une \xE9criture \xE0 la fois. La liste ouverte est la m\xEAme sur tous les appareils (celle choisie en dernier). V\xE9rifi\xE9 sur des centaines de sc\xE9narios simul\xE9s (r\xE9seau lent ou coup\xE9, r\xE9ponses perdues, appli relanc\xE9e, horloges d\xE9cal\xE9es) : les appareils finissent toujours identiques, rien ne revient, rien ne se perd." },
@@ -88,20 +93,25 @@ var SPECS = [
   { id: "S1", group: "Appli autonome", title: "Compte et connexion", detail: "Hors de Claude, R\xE9glages \u2192 \xAB Compte & synchronisation \xBB est toujours visible et indique l'\xE9tat (non configur\xE9e, configuration invalide, non connect\xE9e, connect\xE9e). La configuration Firebase peut se faire sans toucher au code : on colle le bloc firebaseConfig copi\xE9 depuis la console Firebase (fichier firebase-config.js tol\xE9r\xE9 aussi : export default ou export const firebaseConfig). Connexion par e-mail et mot de passe (cr\xE9ation de compte, erreurs en fran\xE7ais), d\xE9connexion ; l'indicateur en haut \xE0 droite ouvre la connexion. Sans compte, l'appli fonctionne en local." },
   { id: "S2", group: "Appli autonome", title: "Synchronisation web \u2194 Android", detail: "Les donn\xE9es de chaque compte sont dans un document Firestore priv\xE9 (users/{uid}), avec les m\xEAmes r\xE8gles que G2/G3 : charg\xE9es au d\xE9marrage sans jamais \xEAtre \xE9cras\xE9es par un \xE9tat vide, mises \xE0 jour en temps r\xE9el, le plus r\xE9cent l'emporte." },
   { id: "S3", group: "Appli autonome", title: "Installable (PWA)", detail: "Manifeste (nom, ic\xF4nes, couleurs) et service worker : installable depuis le navigateur et utilisable hors ligne. D\xE9sactiv\xE9 \xE0 l'int\xE9rieur de Claude." },
+  { id: "S4", group: "Appli autonome", title: "R\xE9seau muet ou serveur en panne", detail: "Si le r\xE9seau est l\xE0 mais ne r\xE9pond pas, l'appli s'ouvre au bout de 3 s avec la copie gard\xE9e sur l'appareil. Une r\xE9ponse en erreur (500, 404) ne remplace jamais cette copie : elle s'affiche \xE0 la place de l'erreur, et l'appli marche encore hors ligne ensuite. La copie est celle d'une version compl\xE8te, jamais un m\xE9lange de deux versions." },
+  { id: "S5", group: "Appli autonome", title: "Polices avec l'appli", detail: "Les polices de tous les styles sont dans l'appli : aucun appel \xE0 Google Fonts, le premier affichage ne les attend pas, et elles marchent hors ligne (web et Android)." },
   { id: "N1", group: "Appli autonome", title: "Alarmes Android t\xE9l\xE9phone verrouill\xE9", detail: "Dans l'appli Android, une notification est programm\xE9e \xE0 l'heure exacte de fin de chaque t\xE2che en cours (et des suivantes si le passage automatique est activ\xE9), puis reprogramm\xE9e \xE0 chaque changement (pause, ajout de temps, t\xE2che termin\xE9e\u2026)." },
   { id: "N2", group: "Appli autonome", title: "Alarmes : quel t\xE9l\xE9phone sonne", detail: "R\xE9glage propre \xE0 l'appareil (Android) : alarmes pour toutes les listes, ou seulement pour les t\xE2ches d\xE9marr\xE9es sur ce t\xE9l\xE9phone. Les alarmes sont reprogramm\xE9es d\xE8s que l'\xE9tat synchronis\xE9 change ; limite : une appli ferm\xE9e ne peut pas apprendre qu'une t\xE2che a \xE9t\xE9 termin\xE9e ailleurs (il faudrait un serveur d'envoi de notifications)." },
   { id: "N3", group: "Appli autonome", title: "Notification \xAB minuteur en cours \xBB", detail: "Dans l'appli Android, tant qu'un minuteur tourne, une notification permanente (sans son) affiche la t\xE2che, sa liste et le d\xE9compte jusqu'\xE0 sa fin (ajust\xE9e s'il y a une heure limite), avec \xAB Pause \xBB et \xAB Terminer \xBB. Elle maintient l'appli active : la synchro continue en arri\xE8re-plan, donc une t\xE2che termin\xE9e, mise en pause ou supprim\xE9e ailleurs met \xE0 jour la notification et les alarmes du t\xE9l\xE9phone. Plusieurs listes en cours : celle qui finit le plus t\xF4t, \xAB +N autres listes \xBB. Elle dispara\xEEt quand plus rien ne tourne. R\xE9glages propres au t\xE9l\xE9phone : l'activer ou non, et \xAB batterie non restreinte \xBB pour que la synchro continue aussi en veille prolong\xE9e." },
+  { id: "N5", group: "Appli autonome", title: "Bouton Retour d'Android", detail: "Retour ferme la fen\xEAtre ouverte, puis quitte la vue maximis\xE9e (comme \xC9chap) ; sinon l'appli passe en arri\xE8re-plan." },
   { id: "N4", group: "Appli autonome", title: "Notifications qui ne tra\xEEnent pas", detail: "Les notifications de fin de t\xE2che et d'avertissement d\xE9j\xE0 affich\xE9es sur le t\xE9l\xE9phone disparaissent d\xE8s qu'elles ne servent plus : quand on revient dans l'appli, et quand la t\xE2che concern\xE9e n'est plus en cours (termin\xE9e, mise en pause, supprim\xE9e, pass\xE9e \u2014 ici ou sur un autre appareil). Toucher une notification ouvre l'appli et la retire." },
   // ---------- H. Réglages ----------
   { id: "H1", group: "R\xE9glages", title: "Pr\xE9f\xE9rences", detail: "Son on/off, encha\xEEner automatiquement, dur\xE9e par d\xE9faut (1\u2013600), th\xE8me auto/clair/sombre, affichage des termin\xE9es dans la liste, encha\xEEnement au clic sur Termin\xE9, passage automatique \xE0 la fin du temps, style d'horloge, couleur, position des routines charg\xE9es." },
   // ---------- I. Clavier ----------
   { id: "H2", group: "R\xE9glages", title: "Couleur d'accentuation", detail: "16 couleurs, celles du th\xE8me Obsidian Retroma (rouge, vermillon, orange, ambre, jaune, citron vert, vert, sarcelle, cyan, bleu, indigo, pourpre, violet, magenta, rose, gris), calcul\xE9es en OKLCH pour le clair et le sombre, appliqu\xE9es imm\xE9diatement et m\xE9moris\xE9es. Toute l'interface suit la couleur choisie (fonds et gris teint\xE9s, ic\xF4nes) : plus aucun \xE9l\xE9ment ne reste dans la couleur pr\xE9c\xE9dente. L'ancienne couleur \xAB rose \xBB devient \xAB magenta \xBB." },
-  { id: "H4", group: "R\xE9glages", title: "Style visuel", detail: "R\xE9glages \u2192 Style : Moderne (par d\xE9faut) ; Jeu (voir H7) ; R\xE9tro, en skeuomorphisme : papier teint\xE9 avec un grain l\xE9ger, cartes pos\xE9es comme des feuilles (d\xE9grad\xE9, liser\xE9 clair, ombre douce), boutons bomb\xE9s et brillants qui s'enfoncent, champs creus\xE9s, minuteur sur un cadran (gorge creus\xE9e, anneau lumineux, bouton central bomb\xE9), interrupteurs et barres de progression fa\xE7on mat\xE9riel, heures de fin voulue en pense-b\xEAte scotch\xE9 ; N\xE9obrutaliste (d'apr\xE8s neobrutalism.dev et neubrutalism.com) : fond teint\xE9 par l'accent, couleurs vives et franches comme leurs palettes en clair, plus profondes en sombre pour ne pas \xE9blouir, t\xE2che en cours sur une carte de couleur vive, traits noirs de 2 px, coins peu arrondis, ombres franches courtes (y compris sur les boutons, plus de ronds), cr\xE9neaux comme des autocollants, tuiles d'emoji pastel en clair et sombres bord\xE9es de couleur en sombre, interrupteurs, typographie grasse. Les boutons restent \xE0 l'int\xE9rieur de leur carte, ombres comprises. Chaque style suit l'accent et l'harmonie, existe en clair et en sombre, respecte les contrastes WCAG AA et est m\xE9moris\xE9 et synchronis\xE9." },
+  { id: "H4", group: "R\xE9glages", title: "Style visuel", detail: "R\xE9glages \u2192 Style : Moderne (par d\xE9faut) ; R\xE9tro, en skeuomorphisme : papier teint\xE9 avec un grain l\xE9ger, cartes pos\xE9es comme des feuilles (d\xE9grad\xE9, liser\xE9 clair, ombre douce), boutons bomb\xE9s et brillants qui s'enfoncent, champs creus\xE9s, minuteur sur un cadran (gorge creus\xE9e, anneau lumineux, bouton central bomb\xE9), interrupteurs et barres de progression fa\xE7on mat\xE9riel, heures de fin voulue en pense-b\xEAte scotch\xE9 ; N\xE9obrutaliste (d'apr\xE8s neobrutalism.dev et neubrutalism.com) : fond teint\xE9 par l'accent, couleurs vives et franches comme leurs palettes en clair, plus profondes en sombre pour ne pas \xE9blouir, t\xE2che en cours sur une carte de couleur vive, traits noirs de 2 px, coins peu arrondis, ombres franches courtes (y compris sur les boutons, plus de ronds), cr\xE9neaux comme des autocollants, tuiles d'emoji pastel en clair et sombres bord\xE9es de couleur en sombre, interrupteurs, typographie grasse. Les boutons restent \xE0 l'int\xE9rieur de leur carte, ombres comprises. Chaque style suit l'accent et l'harmonie, existe en clair et en sombre, respecte les contrastes WCAG AA et est m\xE9moris\xE9 et synchronis\xE9." },
   { id: "H5", group: "R\xE9glages", title: "Harmonie de couleurs", detail: "R\xE9glages \u2192 Apparence \u2192 Harmonie : Unie (par d\xE9faut, une seule couleur) ou les huit harmonies de Retroma \u2014 analogue, compl\xE9mentaire divis\xE9e, triade, monochrome, et leur version invers\xE9e. Deux couleurs d'appoint tir\xE9es de l'accent se voient partout : l'anneau du minuteur passe de l'accent \xE0 la 2e couleur, les cartes de la file alternent les trois couleurs (tuile de l'emoji, cr\xE9neau, bouton \u25B6, cadre), l'heure de fin et le nombre de t\xE2ches, la progression, les titres. Chaque choix montre ses trois couleurs. Toutes sont ajust\xE9es pour garder un contraste AA en clair comme en sombre. Les tuiles des emojis restent claires en th\xE8me clair et sombres en th\xE8me sombre (jamais la couleur vive, ni blanches en sombre) : l'emoji garde un contraste d'au moins 3:1." },
   { id: "H6", group: "R\xE9glages", title: "Couleurs vives (R\xE9tro)", detail: "Avec le style R\xE9tro, R\xE9glages \u2192 Apparence \u2192 Intensit\xE9 : Douces (par d\xE9faut) ou Vives, comme Retroma : le fond prend franchement la couleur de l'accent (la clart\xE9 de ses panneaux, saturation \xD7 0,45), et chaque carte de la file est teint\xE9e par sa couleur de l'harmonie. Les textes en couleur sont assombris pour garder le contraste AA sur ce fond plus soutenu ; en sombre, fonds color\xE9s profonds. L'option n'appara\xEEt qu'avec le style R\xE9tro ; elle est m\xE9moris\xE9e et synchronis\xE9e." },
-  { id: "H7", group: "R\xE9glages", title: "Style Jeu et ses ic\xF4nes", detail: "R\xE9glages \u2192 Style \u2192 Jeu : une interface ludique originale (police ronde Fredoka, panneaux arrondis \xE0 rebord color\xE9, boutons-bonbons qui s'enfoncent, \xE9tiquettes d'heure en pastilles, barre d'onglets flottante, fond \xE0 pois teint\xE9 par l'accent), en clair et en sombre, qui suit l'accent et l'harmonie. Les emojis des t\xE2ches (carte en cours, file, vue maximis\xE9e, termin\xE9es, plus tard, routines, fiche) sont remplac\xE9s par une famille d'une soixantaine d'ic\xF4nes dessin\xE9es pour Sablier, toutes du m\xEAme trait : choisie d'apr\xE8s l'emoji de la t\xE2che (tous ceux de l'emoji automatique sont couverts), sinon les mots du titre, sinon la cat\xE9gorie de l'emoji ; par d\xE9faut une punaise. Changer l'emoji change l'ic\xF4ne. En sombre, les ic\xF4nes ont un liser\xE9 clair d'autocollant." },
+  { id: "H8", group: "R\xE9glages", title: "Apparence d\xE8s l'ouverture", detail: "Le th\xE8me, le style et les couleurs choisis sont appliqu\xE9s avant le premier affichage : pas d'\xE9clair clair au lancement avec le th\xE8me sombre." },
   { id: "H3", group: "R\xE9glages", title: "Choix du son", detail: "Cinq sons de fin de temps sobres : une ou deux notes au plus, registre m\xE9dium (fr\xE9quences entre 250 Hz et 3 kHz, filtre adoucissant les aigus), parfaitement centr\xE9s (m\xEAme signal dans les deux oreilles), volume mod\xE9r\xE9 et homog\xE8ne : carillon, cloche, bol chantant, marimba, harpe. Choisir un son le fait entendre ; le bouton \xAB Tester \xBB rejoue le son choisi. Les anciens choix (gong, bip) sont convertis." },
-  { id: "I1", group: "Clavier", title: "Raccourcis", detail: "N nouvelle t\xE2che, Espace lecture/pause, T terminer, L plus tard, S passer, E modifier, F vue maximis\xE9e, + / \u2212 ajouter ou retirer 5 min, H heure de fin voulue, [ ] liste pr\xE9c\xE9dente / suivante, 1 \xE0 5 onglets, ? page des raccourcis, \xC9chap fermer / quitter ; dans le champ d'ajout Maj+Entr\xE9e ajoute en haut. Ignor\xE9s pendant une saisie ou si une fen\xEAtre est ouverte." },
+  { id: "I1", group: "Clavier", title: "Raccourcis", detail: "N nouvelle t\xE2che, Espace lecture/pause, T terminer, L plus tard, S passer, E modifier, F vue maximis\xE9e, + / \u2212 ajouter ou retirer 5 min, H heure de fin voulue, [ ] liste pr\xE9c\xE9dente / suivante, 1 \xE0 6 onglets, ? page des raccourcis, \xC9chap fermer / quitter ; dans le champ d'ajout Maj+Entr\xE9e ajoute en haut. Ignor\xE9s pendant une saisie ou si une fen\xEAtre est ouverte." },
+  { id: "I3", group: "Clavier", title: "Fen\xEAtres modales", detail: "Toutes les fen\xEAtres (connexion et configuration Firebase comprises) sont des <dialog> modaux du navigateur : le focus y entre, le reste de la page est inerte (ni clavier, ni souris, ni lecteur d'\xE9cran), les raccourcis sont coup\xE9s, \xC9chap ou un clic \xE0 c\xF4t\xE9 ferme, et le focus revient d'o\xF9 il venait. La connexion est un vrai formulaire (Entr\xE9e pour se connecter, gestionnaire de mots de passe)." },
+  { id: "I4", group: "Clavier", title: "Focus gard\xE9", detail: "Monter ou descendre une t\xE2che au clavier garde le focus sur son bouton (ou le bouton oppos\xE9 en bout de liste). Le bandeau \xAB Annuler \xBB ne dispara\xEEt pas tant que le focus est dedans." },
   { id: "I2", group: "Clavier", title: "Page des raccourcis", detail: "Une page \xAB Raccourcis et gestes \xBB (touche ?, ou R\xE9glages \u2192 Raccourcis) liste tous les raccourcis clavier et les gestes tactiles." }
 ];
 
@@ -188,11 +198,12 @@ async function runAll() {
 
 // src/domain/types.ts
 var SOURCE_KINDS = ["routine", "clickup", "cinepride", "goal", "calendar", "manual"];
+var AGENDA_KINDS = ["routine", "work", "study", "sport", "music", "film", "chores", "outing", "free", "pet", "other"];
 var THEMES = ["auto", "light", "dark"];
 var CLOCK_STYLES = ["ring", "pie", "digital"];
 var SOUNDS = ["chime", "bell", "bowl", "marimba", "harp"];
 var ROUTINE_INSERTS = ["bottom", "top"];
-var STYLES = ["modern", "skeuo", "brutal", "game"];
+var STYLES = ["modern", "skeuo", "brutal"];
 var TINTS = ["soft", "vivid"];
 var WARN_PERCENTS = [0, 10, 20, 25, 33, 50];
 var ACCENT_HEX = {
@@ -272,8 +283,8 @@ function parseDuration(input) {
   return null;
 }
 var TRAILING_DURATION = /\s+(\d+(?:[.,]\d+)?\s*h(?:\s*\d+\s*(?:m|mn|min|mins|minutes?)?)?|\d+\s*(?:m|mn|min|mins|minutes?|')|\d+)$/i;
-function parseQuickAdd(text) {
-  const raw = String(text ?? "").trim();
+function parseQuickAdd(text2) {
+  const raw = String(text2 ?? "").trim();
   const m = raw.match(TRAILING_DURATION);
   if (m && m.index !== void 0) {
     const title = raw.slice(0, m.index).trim();
@@ -398,7 +409,6 @@ var DICTIONARY = [
   [["echecs", "echec"], "\u265F\uFE0F"],
   [["drag", "maquillage", "costume", "perruque"], "\u{1F484}"]
 ];
-var DICTIONARY_EMOJIS = [...new Set(DICTIONARY.map(([, e]) => e))];
 var escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 var PREFIX_STEMS = /* @__PURE__ */ new Set(["appel", "admin", "copro", "muscu", "retro", "kine", "visio", "doc", "impot", "debug", "devel"]);
 var COMPILED = DICTIONARY.flatMap(
@@ -423,9 +433,9 @@ function registerEmojiData(data) {
 var singular = (w) => w.length > 4 && /[sx]$/.test(w) ? w.slice(0, -1) : w;
 function searchIndex(norm) {
   if (!emojiIndex) return null;
-  const words2 = [...new Set(norm.split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOP_WORDS.has(w) && !/^\d+$/.test(w)))];
+  const words = [...new Set(norm.split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOP_WORDS.has(w) && !/^\d+$/.test(w)))];
   let best = null;
-  for (const word of words2) {
+  for (const word of words) {
     const forms = [.../* @__PURE__ */ new Set([word, singular(word)])];
     for (const row of emojiIndex) {
       let score = 99;
@@ -465,11 +475,11 @@ function searchEmoji(data, query) {
   const scored = [];
   data.forEach((row, i) => {
     const label = normalizeText(row[1]), tags = normalizeText(row[2]);
-    const words2 = label.split(/\s+/), tagWords = tags.split(/\s+/);
+    const words = label.split(/\s+/), tagWords = tags.split(/\s+/);
     let score = -1;
     if (label === q) score = 0;
     else if (label.startsWith(q)) score = 1;
-    else if (words2.some((w) => w.startsWith(q))) score = 2;
+    else if (words.some((w) => w.startsWith(q))) score = 2;
     else if (tagWords.some((w) => w.startsWith(q))) score = 3;
     else if (label.includes(q) || tags.includes(q)) score = 4;
     if (score >= 0) scored.push([score, i, row]);
@@ -552,6 +562,7 @@ function createState() {
     trash: [],
     requests: [],
     routines: [],
+    agenda: [],
     settings: { ...DEFAULT_SETTINGS },
     updatedAtMs: 0,
     history: [],
@@ -1383,6 +1394,63 @@ function routineWindow(routine) {
   return routine.timing.mode === "start" ? { start: fmt(base), end: fmt(base + totalMin), totalMin } : { start: fmt(base - totalMin), end: fmt(base), totalMin };
 }
 
+// src/domain/agenda.ts
+var AGENDA_PAST_DAYS = 28;
+var AGENDA_FUTURE_DAYS = 63;
+var AGENDA_BLOCKS_MAX = 30;
+var AGENDA_TITLE_MAX = 60;
+var AGENDA_NOTE_MAX = 120;
+var AGENDA_LABEL_MAX = 24;
+var DEFAULT_FROM = 8;
+var DEFAULT_TO = 20;
+function addDays(date, n) {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+function weekOf(date) {
+  const weekday = ((/* @__PURE__ */ new Date(date + "T12:00:00Z")).getUTCDay() + 6) % 7;
+  return Array.from({ length: 7 }, (_, i) => addDays(date, i - weekday));
+}
+var minutesOfDay = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+var normalizeEnd = (v) => String(v ?? "").trim() === "24:00" ? "24:00" : normalizeHHMM(v);
+function hoursShown(days) {
+  const blocks = days.flatMap((d) => d.blocks);
+  return {
+    from: Math.min(DEFAULT_FROM, ...blocks.map((b) => Math.floor(minutesOfDay(b.start) / 60))),
+    to: Math.max(DEFAULT_TO, ...blocks.map((b) => Math.ceil(minutesOfDay(b.end) / 60)))
+  };
+}
+var agendaDay = (state, date) => state.agenda.find((d) => d.id === date) || null;
+var byStart = (a, b) => minutesOfDay(a.start) - minutesOfDay(b.start);
+var byDate = (a, b) => a.id.localeCompare(b.id);
+var sortAgenda = (days) => [...days].sort(byDate);
+function setAgendaDays(state, days, today) {
+  const replaced = new Set(days.map((d) => d.id));
+  const from = addDays(today, -AGENDA_PAST_DAYS), to = addDays(today, AGENDA_FUTURE_DAYS);
+  const agenda = [...state.agenda.filter((d) => !replaced.has(d.id)), ...days.map((d) => ({ ...d, blocks: [...d.blocks].sort(byStart) }))].filter((d) => d.blocks.length > 0 && d.id >= from && d.id <= to).sort(byDate);
+  return sameData(agenda, state.agenda) ? state : { ...state, agenda };
+}
+var text = (v, max) => String(v ?? "").trim().slice(0, max);
+function normalizeBlock(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const start = normalizeHHMM(raw.start), end = normalizeEnd(raw.end), title = text(raw.title, AGENDA_TITLE_MAX);
+  if (!start || !end || !title || minutesOfDay(end) <= minutesOfDay(start)) return null;
+  const kind = AGENDA_KINDS.includes(raw.kind) ? raw.kind : "other";
+  const note = text(raw.note, AGENDA_NOTE_MAX);
+  return { start, end, title, kind, ...note ? { note } : {} };
+}
+function normalizeAgenda(raw) {
+  const days = /* @__PURE__ */ new Map();
+  for (const r of Array.isArray(raw) ? raw : []) {
+    if (!r || typeof r !== "object" || !isIsoDate(r.id) || days.has(r.id)) continue;
+    const blocks = (Array.isArray(r.blocks) ? r.blocks : []).map(normalizeBlock).filter((b) => !!b).slice(0, AGENDA_BLOCKS_MAX);
+    if (!blocks.length) continue;
+    const label = text(r.label, AGENDA_LABEL_MAX);
+    days.set(r.id, { id: r.id, ...label ? { label } : {}, blocks: blocks.sort(byStart) });
+  }
+  return sortAgenda([...days.values()]);
+}
+
 // src/domain/alerts.ts
 function advanceTimeUp(state, now) {
   const completed = [];
@@ -1618,16 +1686,17 @@ function normalizeState(raw) {
     if (timing) out.timing = timing;
     return out;
   }).filter((r) => r.items.length > 0);
+  s.agenda = normalizeAgenda(raw.agenda);
   s.settings = normalizeSettings(raw.settings);
   s.updatedAtMs = isFiniteNumber(raw.updatedAtMs) ? raw.updatedAtMs : 0;
   s.history = Array.isArray(raw.history) ? raw.history.filter((x) => typeof x === "string").slice(0, HISTORY_MAX) : [];
   s.writer = typeof raw.writer === "string" ? raw.writer : null;
   return s;
 }
-function importData(text) {
+function importData(text2) {
   let raw;
   try {
-    raw = JSON.parse(String(text ?? ""));
+    raw = JSON.parse(String(text2 ?? ""));
   } catch {
     return null;
   }
@@ -1806,10 +1875,12 @@ function mergeStates(local, remote, base, now, writer) {
   const later = mergeItems(local.later, remote.later, B ? B.later : null, known, ignore).filter((t2) => !inLists.has(t2.id) && !doneIds.has(t2.id) && !removed.has(t2.id));
   const routineIds = new Set([...remote.routines, ...B ? B.routines : []].map((x) => x.id));
   const routines = mergeItems(local.routines, remote.routines, B ? B.routines : null, routineIds, ignore);
+  const agendaIds = new Set([...remote.agenda, ...B ? B.agenda : []].map((x) => x.id));
+  const agenda = sortAgenda(mergeItems(local.agenda, remote.agenda, B ? B.agenda : null, agendaIds, ignore));
   const settings = mergeFields(local.settings, remote.settings, B ? B.settings : void 0, ignore);
   const trash = unionBy(remote.trash || [], local.trash || [], (t2) => t2.id + "@" + t2.deletedAtMs, (t2) => t2.deletedAtMs, TRASH_MAX);
   const requests = unionBy(remote.requests || [], local.requests || [], (x) => x.id, (x) => x.atMs, REQUESTS_MAX);
-  const merged = { ...remote, lists, later, done, trash, requests, routines, settings };
+  const merged = { ...remote, lists, later, done, trash, requests, routines, agenda, settings };
   const exists = (id) => lists.some((l) => l.id === id);
   const switchedHere = !B || local.currentListId !== B.currentListId;
   merged.currentListId = switchedHere && exists(local.currentListId) ? local.currentListId : exists(remote.currentListId) ? remote.currentListId : exists(local.currentListId) ? local.currentListId : lists[0].id;
@@ -3119,6 +3190,60 @@ spec("F7", "au lancement : choisir une autre heure de fin, ou aucune", () => {
   expect(list(c).active).toBe(null);
 });
 
+// tests/domain/agenda.test.ts
+var MARDI = "2026-11-17";
+var MERCREDI = "2026-11-18";
+var dev = { start: "08:00", end: "09:30", title: "Parcours dev", kind: "study" };
+var sport = { start: "12:00", end: "13:00", title: "Sport", kind: "sport" };
+var day = (id, ...blocks) => ({ id, blocks });
+spec("P1", "semaine : du lundi au dimanche, y compris au changement d'ann\xE9e et d'heure", () => {
+  expect(weekOf(MARDI)).toEqual(["2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20", "2026-11-21", "2026-11-22"]);
+  expect(weekOf("2026-11-22")[0]).toBe("2026-11-16");
+  expect(weekOf("2027-01-01")[0]).toBe("2026-12-28");
+  expect(weekOf("2027-03-28")[6]).toBe("2027-03-28");
+  expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
+});
+spec("P1", "heures montr\xE9es : arrondies autour des blocs, 8 h \u2013 20 h au moins", () => {
+  expect(hoursShown([])).toEqual({ from: 8, to: 20 });
+  expect(hoursShown([day(MARDI, { ...dev, start: "06:30" }, { ...sport, start: "21:00", end: "22:15" })])).toEqual({ from: 6, to: 23 });
+  expect(hoursShown([day(MARDI, { ...sport, start: "22:00", end: "24:00" })])).toEqual({ from: 8, to: 24 });
+});
+spec("P3", "\xE9crire des jours remplace ces jours et laisse les autres", () => {
+  let s = setAgendaDays(createState(), [day(MARDI, dev), day(MERCREDI, sport)], MARDI);
+  s = setAgendaDays(s, [day(MARDI, sport)], MARDI);
+  expect(agendaDay(s, MARDI).blocks).toEqual([sport]);
+  expect(agendaDay(s, MERCREDI).blocks).toEqual([sport]);
+  expect(s.agenda.map((d) => d.id)).toEqual([MARDI, MERCREDI]);
+  expect(setAgendaDays(s, [day(MARDI, sport)], MARDI)).toBe(s);
+  expect(agendaDay(setAgendaDays(s, [day(MARDI)], MARDI), MARDI)).toBeNull();
+});
+spec("P3", "les jours trop anciens ou trop lointains ne sont pas gard\xE9s", () => {
+  const s = setAgendaDays(createState(), [day("2026-10-01", dev), day(MARDI, dev), day("2027-06-01", dev)], MARDI);
+  expect(s.agenda.map((d) => d.id)).toEqual([MARDI]);
+});
+spec("P4", "enregistr\xE9 et relu \xE0 l'identique ; donn\xE9es ab\xEEm\xE9es ignor\xE9es", () => {
+  const s = setAgendaDays(createState(), [{ id: MARDI, label: "t\xE9l\xE9travail", blocks: [dev, { ...sport, note: "avec les coll\xE8gues" }] }], MARDI);
+  expect(normalizeState(JSON.parse(JSON.stringify(s))).agenda).toEqual(s.agenda);
+  expect(normalizeState({ lists: [] }).agenda).toEqual([]);
+  const raw = [
+    { id: "hier", blocks: [dev] },
+    { id: MARDI, blocks: [{ ...sport, start: "14:00" }, { ...dev, kind: "inconnu" }, { ...dev, title: " " }, null, { ...sport }] },
+    { id: MARDI, blocks: [dev] },
+    { id: MERCREDI, blocks: "non" }
+  ];
+  expect(normalizeState({ lists: [], agenda: raw }).agenda).toEqual([day(MARDI, { ...dev, kind: "other" }, sport)]);
+});
+spec("P4", "fusion : chaque appareil garde les jours qu'il a chang\xE9s", () => {
+  const first = synced();
+  const base = edit(first, setAgendaDays(first, [day(MARDI, dev), day(MERCREDI, dev)], MARDI), T0 + 1e3, "claude");
+  const local = edit(base, setAgendaDays(base, [day(MERCREDI, sport)], MARDI), T0 + 2e3, "pc");
+  const remote = edit(base, setAgendaDays(base, [day(MARDI, sport)], MARDI), T0 + 3e3, "claude");
+  const { state } = mergeStates(local, remote, base, T0 + 4e3, "pc");
+  expect(state.agenda).toEqual([day(MARDI, sport), day(MERCREDI, sport)]);
+  const emptied = edit(base, setAgendaDays(base, [day(MARDI)], MARDI), T0 + 3e3, "claude");
+  expect(mergeStates(local, emptied, base, T0 + 4e3, "pc").state.agenda).toEqual([day(MERCREDI, sport)]);
+});
+
 // tests/domain/persistence.test.ts
 spec("G2", "un \xE9tat neuf a updatedAtMs = 0", () => {
   expect(createState().updatedAtMs).toBe(0);
@@ -3363,8 +3488,8 @@ spec("G7", "fusion : ordre du c\xF4t\xE9 qui a r\xE9ordonn\xE9, ajouts \xE0 leur
 
 // src/infrastructure/firebase-config.ts
 var KEYS = ["apiKey", "authDomain", "projectId", "storageBucket", "messagingSenderId", "appId", "measurementId", "databaseURL"];
-function parseFirebaseConfig(text) {
-  const str = String(text ?? "");
+function parseFirebaseConfig(text2) {
+  const str = String(text2 ?? "");
   let cfg = null;
   try {
     const j = JSON.parse(str);
@@ -3460,206 +3585,6 @@ spec("N3", "notification \xAB minuteur en cours \xBB : t\xE2che qui finit le plu
   s = pauseTask(s, l1, T0 + min(3));
   expect(ongoingInfo(s, T0 + min(3))).toBe(null);
 });
-
-// src/ui/game-icons.ts
-var GAME_ICONS = {
-  mail: '<rect class="f-w" x="6" y="12" width="36" height="25" rx="5"/><path class="ln" d="M8 15l16 11 16-11"/><circle class="f-r" cx="24" cy="26" r="3.6"/><path class="hl" d="M10 16.5v-0"/>',
-  calendar: '<rect class="f-w" x="7" y="10" width="34" height="31" rx="6"/><path class="f-r" d="M7 16a6 6 0 0 1 6-6h22a6 6 0 0 1 6 6v3H7z"/><path class="ln" d="M16 6v7M32 6v7"/><rect class="f-y" x="26" y="26" width="8" height="8" rx="2"/><path class="ln" d="M14 26h5M14 33h5"/><path class="hl" d="M11 15.5h4"/>',
-  phone: '<rect class="f-b" x="13" y="4" width="22" height="40" rx="6"/><rect class="f-l" x="17" y="9" width="14" height="25" rx="2.5"/><circle class="f-w" cx="24" cy="39" r="2"/><path class="hl" d="M20 12.5v6"/>',
-  video: '<rect class="f-p" x="5" y="14" width="27" height="21" rx="6"/><path class="f-p" d="M32 21l10-6v19l-10-6z"/><circle class="f-r" cx="13" cy="21" r="2.6"/><path class="hl" d="M10 29h6"/>',
-  chart: '<rect class="f-w" x="6" y="7" width="36" height="27" rx="4"/><path class="ln" d="M16 34l-4 9M32 34l4 9"/><rect class="f-t" x="12" y="21" width="6" height="8" rx="1.5"/><rect class="f-y" x="21" y="15" width="6" height="14" rx="1.5"/><rect class="f-r" x="30" y="11" width="6" height="18" rx="1.5"/>',
-  laptop: '<rect class="f-d" x="10" y="9" width="28" height="21" rx="3.5"/><path class="f-s" d="M5 33h38l-3 6H8z"/><path class="ln f-none" d="M15 16l-3 3 3 3M20 23h6" style="stroke:var(--gi-g)"/><path class="hl" d="M14 13h5"/>',
-  palette: '<path class="f-c" d="M24 6C13 6 5 13.5 5 23.5S12.5 42 22 42c4 0 5-2.5 4-5s0-5 4-5h5c4.5 0 8-3 8-8C43 13 34.5 6 24 6z"/><circle class="f-r" cx="15" cy="20" r="3.4"/><circle class="f-y" cx="23" cy="14" r="3.4"/><circle class="f-b" cx="32" cy="17" r="3.4"/><circle class="f-g" cx="14" cy="30" r="3.4"/>',
-  pencil: '<rect class="f-w" x="9" y="7" width="24" height="32" rx="4"/><path class="ln" d="M14 15h12M14 21h12M14 27h7"/><path class="f-y" d="M37 16l5 5-15 15-6.5 1.5L22 31z"/><path class="f-k" d="M37 16l2.5-2.5a2.5 2.5 0 0 1 3.5 0l1.5 1.5a2.5 2.5 0 0 1 0 3.5L42 21z"/>',
-  book: '<path class="f-w" d="M24 12c-5-3-11-4-18-3v28c7-1 13 0 18 3 5-3 11-4 18-3V9c-7-1-13 0-18 3z"/><path class="ln" d="M24 12v28"/><path class="ln" d="M11 16c3.5-.3 6.5.2 9 1.3M11 22c3.5-.3 6.5.2 9 1.3M28 17.3c2.5-1.1 5.5-1.6 9-1.3"/><path class="f-b" d="M6 37c7-1 13 0 18 3 5-3 11-4 18-3v4c-7-1-13 0-18 3-5-3-11-4-18-3z"/>',
-  folder: '<path class="f-o" d="M5 14a4 4 0 0 1 4-4h9l4 4h17a4 4 0 0 1 4 4v18a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z"/><rect class="f-w" x="12" y="15" width="22" height="12" rx="2"/><path class="f-y" d="M5 21h38v15a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z"/><path class="hl" d="M9 25h6"/>',
-  money: '<rect class="f-g" x="5" y="11" width="30" height="19" rx="4"/><circle class="f-w ns" cx="20" cy="20.5" r="4.5"/><circle class="f-y" cx="32" cy="30" r="11"/><circle class="ln" cx="32" cy="30" r="6.5"/><path class="hl" d="M25.5 25a7.5 7.5 0 0 1 4-3.5"/>',
-  cap: '<path class="f-d" d="M24 9L3 18l21 9 21-9z"/><path class="f-d" d="M12 22v9c0 3 5 6 12 6s12-3 12-6v-9l-12 5z"/><path class="ln" d="M24 18l13 5v11" style="stroke:var(--gi-y)"/><circle class="f-y" cx="37" cy="36" r="2.6"/>',
-  broom: '<path class="ln" d="M36 5L24 24" style="stroke-width:5;stroke:var(--gi-line)"/><path class="ln" d="M36 5L24 24" style="stroke-width:2;stroke:var(--gi-n)"/><path class="f-y" d="M20 21l10 6-4 16c-6-1-14-6-17-12z"/><path class="f-r" d="M20 21l10 6-1.6 4.5-11-6.5z"/><path class="ln" d="M16 30l-3 4M21 33l-3 6M25.5 35l-2 7"/>',
-  laundry: '<rect class="f-w" x="8" y="5" width="32" height="38" rx="6"/><path class="ln" d="M8 13h32"/><circle class="f-r" cx="14" cy="9" r="1.6"/><circle class="f-s" cx="24" cy="28" r="10.5"/><path class="f-b" d="M14 30c3-2 6 1.5 10 0s7-2.5 10 0c-.5 5.5-5 9-10 9s-9.5-3.5-10-9z"/><path class="hl" d="M18 23a7.5 7.5 0 0 1 5-3.5"/>',
-  pan: '<path class="ln" d="M33 27h12" style="stroke-width:7"/><path class="ln" d="M33 27h12" style="stroke-width:3;stroke:var(--gi-n)"/><circle class="f-d" cx="19" cy="27" r="15"/><path class="f-w" d="M9 26c0-6 5-10 10-9.5 3.5.4 4 3 7.5 4.3s3.5 6 .5 8.5-5.5.8-8.5 3.6-7.5 2-9-1.6-.5-2.8-.5-5.3z"/><circle class="f-y" cx="18.5" cy="26.5" r="4.2"/><path class="hl" d="M8.5 19a12 12 0 0 1 5-4.5"/>',
-  plate: '<circle class="f-w" cx="24" cy="25" r="14"/><circle class="ln" cx="24" cy="25" r="9"/><path class="f-g" d="M18.5 23.5c2-4 7-5 10-2-3 3-7 4-10 2z"/><circle class="f-r" cx="27" cy="28.5" r="3"/><path class="ln" d="M4 8v7a3 3 0 0 0 6 0V8M7 8v34"/><path class="f-s" d="M44 8c-3.5 2-4.5 8-4.5 13H44v21"/>',
-  cart: '<path class="ln" d="M3 8h6l5 22h24"/><path class="f-b" d="M11 13h32l-4 13H14z"/><circle class="f-d" cx="17" cy="37" r="3.6"/><circle class="f-d" cx="35" cy="37" r="3.6"/><circle class="f-g" cx="21" cy="10" r="4.5"/><rect class="f-o" x="27" y="5" width="9" height="9" rx="2"/><path class="hl" d="M15 17h7"/>',
-  plant: '<path class="ln" d="M24 30V16"/><path class="f-g" d="M24 22c-1-8-7-12-15-11 0 8 6 12 15 11z"/><path class="f-t" d="M24 18c1-7 6-11 14-10 0 7-5 11-14 10z"/><path class="f-o" d="M11 29h26l-3 14H14z"/><path class="f-o" d="M9 26h30v5H9z"/><path class="hl" d="M14 34l1 5"/>',
-  wrench: '<path class="f-s" d="M30 5a9 9 0 0 0-8.5 12L6 32.5a3.5 3.5 0 0 0 5 5L26.5 22A9 9 0 0 0 38.5 13l-5.5 5-5-1-1-5 5-5.5A9 9 0 0 0 30 5z"/><path class="f-y" d="M33 29l9 9-4.5 4.5-9-9z"/><path class="f-s" d="M20 21l9 9-4 4-9-9z"/><circle class="f-w ns" cx="9" cy="35" r="1.4"/>',
-  paw: '<path class="f-n" d="M24 24c6 0 11 6 11 11 0 4-3 6-6 5.5-2.5-.4-3-1.5-5-1.5s-2.5 1.1-5 1.5c-3 .5-6-1.5-6-5.5 0-5 5-11 11-11z"/><ellipse class="f-n" cx="11" cy="21" rx="4" ry="5"/><ellipse class="f-n" cx="19" cy="12" rx="4" ry="5.3"/><ellipse class="f-n" cx="29" cy="12" rx="4" ry="5.3"/><ellipse class="f-n" cx="37" cy="21" rx="4" ry="5"/><path class="hl" d="M18 30a6 6 0 0 1 3-3"/>',
-  rabbit: '<path class="f-w" d="M15 22C11 14 11 5 15 4s7 8 7 16M33 22c4-8 4-17 0-18s-7 8-7 16"/><path class="f-k ns" d="M15.5 9c1-2.5 3-1 3.5 3l.5 6M32.5 9c-1-2.5-3-1-3.5 3l-.5 6"/><ellipse class="f-w" cx="24" cy="31" rx="15" ry="12.5"/><circle class="f-d ns" cx="18" cy="29" r="2"/><circle class="f-d ns" cx="30" cy="29" r="2"/><path class="f-k" d="M22 33.5h4l-2 2z"/><circle class="f-k ns" cx="13.5" cy="35" r="2.3" style="opacity:.6"/><circle class="f-k ns" cx="34.5" cy="35" r="2.3" style="opacity:.6"/>',
-  people: '<circle class="f-c" cx="16" cy="16" r="6"/><path class="f-b" d="M5 41c0-8 5-14 11-14s11 6 11 14z"/><circle class="f-c" cx="32" cy="18" r="5.5"/><path class="f-k" d="M22 41c0-7 4.5-12.5 10-12.5S42 34 42 41z"/><path class="f-r" d="M24 10c-2-3-6-1-4 2l4 3.5 4-3.5c2-3-2-5-4-2z"/>',
-  dumbbell: '<path class="f-s" d="M14 21h20v6H14z"/><rect class="f-r" x="6" y="12" width="8" height="24" rx="3"/><rect class="f-r" x="34" y="12" width="8" height="24" rx="3"/><rect class="f-d" x="2" y="17" width="4" height="14" rx="1.5"/><rect class="f-d" x="42" y="17" width="4" height="14" rx="1.5"/><path class="hl" d="M9 16v6"/>',
-  lotus: '<path class="f-k" d="M24 8c5 5 6 13 0 22-6-9-5-17 0-22z"/><path class="f-k" d="M9 16c6 0 12 5 15 14-9 1-15-5-15-14zM39 16c-6 0-12 5-15 14 9 1 15-5 15-14z"/><path class="f-p" d="M4 27c6-1 13 1 20 3-7 4-15 4-20-3zM44 27c-6-1-13 1-20 3 7 4 15 4 20-3z"/><path class="ln" d="M8 39c5-2 10 2 16 0s11-2 16 0" style="stroke:var(--gi-b)"/>',
-  health: '<path class="ln" d="M18 12V8a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v4"/><rect class="f-t" x="5" y="12" width="38" height="29" rx="6"/><path class="f-w" d="M20.5 18h7v6h6v7h-6v6h-7v-6h-6v-7h6z"/><path class="hl" d="M9 17v6"/>',
-  pill: '<g transform="rotate(-40 24 24)"><path class="f-r" d="M24 13H16a11 11 0 0 0 0 22h8z"/><path class="f-w" d="M24 13h8a11 11 0 0 1 0 22h-8z"/><path class="hl" d="M12 19.5a6 6 0 0 1 5-2.5"/></g>',
-  sleep: '<path class="f-n" d="M5 16v26M43 30v12"/><rect class="f-n" x="3" y="14" width="5" height="20" rx="2"/><path class="f-b" d="M8 28h35v8H8z"/><rect class="f-w" x="10" y="21" width="11" height="7" rx="3.5"/><path class="f-l" d="M21 24h18a4 4 0 0 1 4 4H21z"/><path class="ln" d="M28 6h7l-7 8h7M38 15h4l-4 4h4"/>',
-  coffee: '<path class="f-w" d="M8 17h26v13a9 9 0 0 1-9 9h-8a9 9 0 0 1-9-9z"/><path class="ln" d="M34 21h3a5 5 0 0 1 0 10h-3"/><path class="f-n ns" d="M10.5 20h21v4h-21z"/><path class="ln" d="M16 5c-2 2.5 2 4 0 7M24 5c-2 2.5 2 4 0 7" style="stroke:var(--gi-s)"/><path class="ln" d="M6 43h30"/>',
-  sneaker: '<path class="f-r" d="M4 31c0-6 2-14 6-17 3 3 8 4 11 3l4 7c5 1 15 3 18 8v3H4z"/><path class="f-w" d="M4 33h39v4a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z"/><path class="ln" d="M14 19l3 3M17 16l3 3" style="stroke:var(--gi-w)"/><path class="hl" d="M30 27h6"/>',
-  suitcase: '<path class="ln" d="M18 12V8a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v4"/><rect class="f-o" x="6" y="12" width="36" height="28" rx="6"/><path class="ln" d="M15 12v28M33 12v28"/><circle class="f-b ns" cx="24" cy="24" r="3.5"/><circle class="f-d" cx="12" cy="42" r="2"/><circle class="f-d" cx="36" cy="42" r="2"/>',
-  car: '<path class="f-r" d="M4 31v-5c0-2 1.5-3.5 3.5-4l5-1 5-7c1-1.4 2.5-2 4-2h8c2 0 3.5.8 4.5 2.4L38 21l4 1.5c1.3.6 2 1.8 2 3.2V31a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z"/><path class="f-l" d="M17 21l3.5-5c.5-.6 1-.9 1.8-.9H25V21zM28 21v-5.9h3c.8 0 1.4.3 1.8 1L36 21z"/><circle class="f-d" cx="14" cy="34" r="5"/><circle class="f-d" cx="34" cy="34" r="5"/><circle class="f-s ns" cx="14" cy="34" r="1.8"/><circle class="f-s ns" cx="34" cy="34" r="1.8"/>',
-  fuel: '<rect class="f-r" x="7" y="7" width="22" height="35" rx="4"/><rect class="f-w" x="11" y="12" width="14" height="9" rx="2"/><path class="ln" d="M4 42h28"/><path class="ln" d="M29 16h4a4 4 0 0 1 4 4v14a3 3 0 0 0 6 0V18l-4-5"/><path class="hl" d="M11 27v8"/>',
-  train: '<rect class="f-b" x="10" y="5" width="28" height="32" rx="8"/><rect class="f-l" x="14" y="10" width="20" height="11" rx="3"/><circle class="f-y" cx="17" cy="29" r="2.6"/><circle class="f-y" cx="31" cy="29" r="2.6"/><path class="ln" d="M15 37l-5 6M33 37l5 6M12 43h24"/>',
-  gift: '<rect class="f-r" x="7" y="19" width="34" height="23" rx="3"/><rect class="f-r" x="5" y="13" width="38" height="8" rx="3"/><path class="f-y" d="M21 13h6v29h-6z"/><path class="f-y" d="M24 13c-3-6-10-8-11-4s5 4 11 4zM24 13c3-6 10-8 11-4s-5 4-11 4z"/>',
-  balloon: '<path class="ln" d="M17 30c-1 4 2 6 0 13M32 33c1 3-2 6 0 10"/><ellipse class="f-k" cx="17" cy="17" rx="10" ry="12"/><ellipse class="f-y" cx="32" cy="21" rx="9" ry="11"/><path class="hl" d="M12 13a5 5 0 0 1 3-4M28 17a4 4 0 0 1 2.5-3.5"/>',
-  piano: '<rect class="f-d" x="4" y="12" width="40" height="27" rx="4"/><rect class="f-w" x="7" y="21" width="34" height="15" rx="1.5"/><path class="ln" d="M13.8 21v15M20.6 21v15M27.4 21v15M34.2 21v15"/><path class="f-d ns" d="M12 21h3.6v8H12zM18.8 21h3.6v8h-3.6zM32.4 21H36v8h-3.6z"/><path class="hl" d="M9 16.5h8"/>',
-  note: '<path class="f-p" d="M17 33a5 5 0 1 1-5-5h5zM39 29a5 5 0 1 1-5-5h5z"/><path class="ln" d="M17 33V12l22-5v22"/><path class="f-p" d="M17 12l22-5v6l-22 5z"/>',
-  box: '<path class="f-o" d="M6 16l18-8 18 8v20l-18 8-18-8z"/><path class="ln" d="M6 16l18 8 18-8M24 24v20"/><path class="f-y" d="M15 12l18 8v6l-4 2v-6L11 14z"/>',
-  bag: '<path class="ln" d="M17 18v-5a7 7 0 0 1 14 0v5"/><path class="f-k" d="M8 16h32l-2 25H10z"/><path class="ln" d="M17 18v3M31 18v3"/><path class="hl" d="M13 22l-.5 9"/>',
-  pawn: '<circle class="f-d" cx="24" cy="12" r="6"/><path class="f-d" d="M18 21h12l-2 4c3 5 4 9 4 12H16c0-3 1-7 4-12z"/><rect class="f-d" x="11" y="36" width="26" height="6" rx="2.5"/><path class="hl" d="M21 10a3 3 0 0 1 2-2" style="stroke-opacity:.9"/>',
-  lipstick: '<path class="f-r" d="M19 17V9c0-2 2-4 6-5 3 1 4 2 4 4v9z"/><rect class="f-y" x="17" y="17" width="14" height="6" rx="1.5"/><rect class="f-d" x="15" y="23" width="18" height="20" rx="3"/><path class="hl" d="M22 10v5"/>',
-  clapper: '<rect class="f-d" x="5" y="20" width="38" height="22" rx="4"/><path class="f-w" d="M5 13l36-7 1.2 6.5-36 7z"/><path class="ln" d="M12 11.5l4 6.5M21 9.7l4 6.5M30 8l4 6.5" /><path class="ln" d="M5 25h38" style="stroke:var(--gi-w)"/><path class="hl" d="M10 31v6"/>',
-  shower: '<path class="ln" d="M10 42V12a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v3"/><path class="f-s" d="M17 20a9 6 0 0 1 18 0z"/><path class="f-b" d="M19 26l-2 4M26 26v5M33 26l2 4M22 33l-1.5 4M30 33l1.5 4" style="stroke:var(--gi-b);stroke-width:3"/>',
-  toothbrush: '<path class="f-b" d="M8 41l20-20 4 4-20 20a2.8 2.8 0 0 1-4-4z"/><path class="f-w" d="M27 18l6-6 7 7-6 6z"/><path class="ln" d="M31 14l7 7M33.5 11.5l7 7" style="stroke-width:1.6"/><path class="f-t" d="M35 5c3 0 5 2 5 4-2 0-4 0-5-1z"/>',
-  trash: '<path class="f-g" d="M10 15h28l-3 27H13z"/><rect class="f-g" x="7" y="10" width="34" height="6" rx="2.5"/><path class="ln" d="M20 6h8v4"/><path class="ln" d="M19 21v15M24 21v15M29 21v15"/>',
-  water: '<path class="f-w" d="M11 8h26l-3 33H14z"/><path class="f-l" d="M12.4 21c4-2 8 2 12 0s8-2 11.2 0L34 41H14z"/><path class="hl" d="M16 26l1 10"/>',
-  gamepad: '<path class="f-p" d="M14 13h20c6 0 9 6 10 13s-1 12-5 12c-3 0-5-4-7-6H16c-2 2-4 6-7 6-4 0-6-5-5-12s4-13 10-13z"/><path class="ln" d="M15 20v8M11 24h8" style="stroke:var(--gi-w);stroke-width:3"/><circle class="f-y ns" cx="32" cy="21" r="2.4"/><circle class="f-r ns" cx="36.5" cy="25.5" r="2.4"/><circle class="f-g ns" cx="27.5" cy="25.5" r="2.4"/>',
-  bulb: '<path class="f-y" d="M24 5a13 13 0 0 0-8 23c1.5 1.3 2.5 3 2.5 5h11c0-2 1-3.7 2.5-5A13 13 0 0 0 24 5z"/><rect class="f-s" x="18" y="33" width="12" height="5" rx="1.5"/><path class="ln" d="M20 42h8"/><path class="hl" d="M17 15a8 8 0 0 1 5-4"/>',
-  clock: '<path class="f-r" d="M9 13a6 6 0 0 1 9-5zM39 13a6 6 0 0 0-9-5z"/><path class="ln" d="M14 40l-3 4M34 40l3 4"/><circle class="f-r" cx="24" cy="26" r="16"/><circle class="f-w" cx="24" cy="26" r="11.5"/><path class="ln" d="M24 19v7l5 3"/>',
-  sun: '<path class="ln" d="M24 3v5M24 40v5M3 24h5M40 24h5M9 9l3.5 3.5M35.5 35.5L39 39M9 39l3.5-3.5M35.5 12.5L39 9" style="stroke:var(--gi-o);stroke-width:3.4"/><circle class="f-y" cx="24" cy="24" r="10.5"/><path class="hl" d="M18.5 21a6 6 0 0 1 3.5-3.5"/>',
-  moon: '<path class="f-y" d="M30 6a17 17 0 1 0 12 25A14 14 0 0 1 30 6z"/><path class="f-w" d="M38 9l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1zM42 19l.7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7z" style="stroke-width:1.2"/><path class="hl" d="M13 20a12 12 0 0 1 5-6"/>',
-  heart: '<path class="f-r" d="M24 41C10 31 5 24 5 17a9.5 9.5 0 0 1 19-3 9.5 9.5 0 0 1 19 3c0 7-5 14-19 24z"/><path class="hl" d="M11 15.5a5 5 0 0 1 4-3"/>',
-  bubble: '<path class="f-w" d="M8 9h32a4 4 0 0 1 4 4v18a4 4 0 0 1-4 4H22l-9 7v-7H8a4 4 0 0 1-4-4V13a4 4 0 0 1 4-4z"/><circle class="f-b ns" cx="15" cy="22" r="2.6"/><circle class="f-b ns" cx="24" cy="22" r="2.6"/><circle class="f-b ns" cx="33" cy="22" r="2.6"/>',
-  house: '<path class="f-y" d="M9 22h30v19H9z"/><path class="f-r" d="M4 24L24 7l20 17-3.5 3L24 13 7.5 27z"/><rect class="f-b" x="20" y="29" width="8" height="12" rx="1.5"/><rect class="f-l" x="12" y="27" width="5" height="5" rx="1"/><rect class="f-l" x="31" y="27" width="5" height="5" rx="1"/>',
-  star: '<path class="f-y" d="M24 4l5.8 12.6 13.7 1.5-10.2 9.3 2.9 13.5L24 34l-12.2 6.9 2.9-13.5L4.5 18.1l13.7-1.5z"/><path class="hl" d="M18.5 21.5l2-1"/>',
-  pin: '<path class="ln" d="M24 30v14" style="stroke-width:3"/><path class="f-r" d="M15 5h18l-3 3v8c4 2 7 5 7 9H11c0-4 3-7 7-9V8z"/><path class="f-r" d="M11 25h26v5H11z"/><path class="hl" d="M20.5 10v5"/>',
-  bike: '<circle class="ln" cx="11" cy="31" r="8"/><circle class="ln" cx="37" cy="31" r="8"/><path class="ln" d="M11 31l8-14h13l5 14M19 17l6 14h-14M25 31l8-14M17 13h5M30 12h5" style="stroke:var(--gi-t);stroke-width:3.4"/><path class="ln" d="M19 17l6 14 8-14" style="stroke-width:1.2;stroke:var(--gi-line)"/>',
-  clipboard: '<rect class="f-n" x="8" y="7" width="32" height="37" rx="5"/><rect class="f-w" x="12" y="12" width="24" height="28" rx="2.5"/><rect class="f-s" x="17" y="4" width="14" height="7" rx="2.5"/><path class="ln" d="M17 26l4 4 9-9" style="stroke:var(--gi-g);stroke-width:3.4"/>'
-};
-var BY_EMOJI = {
-  mail: "\u{1F4E7} \u2709\uFE0F \u{1F4E8} \u{1F4E9} \u{1F4EC} \u{1F4EE} \u{1F4EA} \u{1F4EB} \u{1F4ED} \u{1F48C}",
-  calendar: "\u{1F5D3}\uFE0F \u{1F4C5} \u{1F4C6}",
-  phone: "\u{1F4DE} \u260E\uFE0F \u{1F4F1} \u{1F4F2} \u{1F4DF}",
-  video: "\u{1F4F9} \u{1F3A5} \u{1F4F7} \u{1F4F8} \u{1F4FC}",
-  chart: "\u{1F4CA} \u{1F4C8} \u{1F4C9} \u{1F5D2}\uFE0F",
-  laptop: "\u{1F4BB} \u{1F5A5}\uFE0F \u2328\uFE0F \u{1F5B1}\uFE0F \u{1F4BE} \u{1F4BF} \u{1F5A8}\uFE0F",
-  palette: "\u{1F3A8} \u{1F58C}\uFE0F \u{1F58D}\uFE0F \u{1F5BC}\uFE0F \u{1F9F5} \u{1F9F6} \u{1FAA1}",
-  pencil: "\u{1F4DD} \u270F\uFE0F \u270D\uFE0F \u{1F58A}\uFE0F \u{1F58B}\uFE0F \u{1F4C4} \u{1F4C3}",
-  book: "\u{1F4D6} \u{1F4DA} \u{1F4D5} \u{1F4D7} \u{1F4D8} \u{1F4D9} \u{1F4D3} \u{1F4D4} \u{1F4D2} \u{1F4F0} \u{1F5DE}\uFE0F",
-  folder: "\u{1F5C2}\uFE0F \u{1F4C1} \u{1F4C2} \u{1F5C3}\uFE0F \u{1F5C4}\uFE0F \u{1F4CB} \u{1F4C7}",
-  money: "\u{1F9FE} \u{1F4B0} \u{1F4B6} \u{1F4B5} \u{1F4B7} \u{1F4B4} \u{1F4B3} \u{1F3E6} \u{1FA99} \u{1F4B8} \u{1F3E7}",
-  cap: "\u{1F393} \u{1F3EB} \u{1F9D1}\u200D\u{1F393} \u{1F469}\u200D\u{1F393} \u{1F468}\u200D\u{1F393} \u{1F52C} \u{1F9EA} \u{1F9EE}",
-  broom: "\u{1F9F9} \u{1F9FD} \u{1F9FC} \u{1FAE7} \u{1FAA3} \u{1F9F4}",
-  laundry: "\u{1F9FA} \u{1F455} \u{1F45A} \u{1F454} \u{1F456} \u{1F9E6} \u{1F457}",
-  pan: "\u{1F373} \u{1F958} \u{1F372} \u{1FAD5} \u{1F52A} \u{1F944}",
-  plate: "\u{1F37D}\uFE0F \u{1F374} \u{1F957} \u{1F35D} \u{1F35C} \u{1F35B} \u{1F355} \u{1F96A} \u{1F32E} \u{1F371} \u{1F959} \u{1F354} \u{1F35E} \u{1F950} \u{1F9C0} \u{1F34E} \u{1F34F} \u{1F34C} \u{1F353} \u{1F955} \u{1F966} \u{1F345} \u{1F951} \u{1F370} \u{1F36A} \u{1F36B} \u{1F963}",
-  cart: "\u{1F6D2}",
-  plant: "\u{1F331} \u{1FAB4} \u{1F33F} \u{1F337} \u{1F33B} \u{1F333} \u{1F332} \u{1F340} \u{1F338} \u{1F33C} \u{1F339} \u{1F343} \u{1F33E} \u{1FABB}",
-  wrench: "\u{1F527} \u{1F528} \u{1F6E0}\uFE0F \u{1FA9B} \u{1FA9A} \u2699\uFE0F \u{1F529} \u{1F9F0} \u{1FA9C}",
-  paw: "\u{1F43E} \u{1F415} \u{1F436} \u{1F408} \u{1F431} \u{1F408}\u200D\u2B1B \u{1F9AE} \u{1F429} \u{1F439} \u{1F42D} \u{1F426} \u{1F41F} \u{1F420} \u{1F99C} \u{1F422}",
-  rabbit: "\u{1F430} \u{1F407}",
-  people: "\u{1F46A} \u{1F468}\u200D\u{1F469}\u200D\u{1F467} \u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466} \u{1F468}\u200D\u{1F469}\u200D\u{1F466} \u{1F469}\u200D\u{1F467} \u{1F468}\u200D\u{1F467} \u{1F46B} \u{1F46C} \u{1F46D} \u{1F9D1}\u200D\u{1F91D}\u200D\u{1F9D1} \u{1F465} \u{1F464} \u{1FAC2} \u{1F476} \u{1F9D2}",
-  dumbbell: "\u{1F3CB}\uFE0F \u{1F3CB}\uFE0F\u200D\u2640\uFE0F \u{1F3CB}\uFE0F\u200D\u2642\uFE0F \u{1F4AA} \u{1F938} \u{1F93E} \u26F9\uFE0F \u{1F3D0} \u26BD \u{1F3C0} \u{1F3BE} \u{1F3D3} \u{1F3F8} \u{1F94A} \u{1F9D7} \u{1F3CA} \u{1F93D}",
-  lotus: "\u{1F9D8} \u{1F9D8}\u200D\u2640\uFE0F \u{1F9D8}\u200D\u2642\uFE0F \u{1FAB7} \u{1F56F}\uFE0F \u{1F6C0}",
-  health: "\u{1FA7A} \u{1F3E5} \u{1F9B7} \u{1FA79} \u{1F489} \u{1FA7B} \u{1F9D1}\u200D\u2695\uFE0F \u{1F469}\u200D\u2695\uFE0F \u{1F468}\u200D\u2695\uFE0F \u{1FA7C}",
-  pill: "\u{1F48A}",
-  sleep: "\u{1F634} \u{1F6CF}\uFE0F \u{1F4A4} \u{1F6CC}",
-  coffee: "\u2615 \u{1F375} \u{1FAD6} \u{1F9CB}",
-  sneaker: "\u{1F6B6} \u{1F6B6}\u200D\u2640\uFE0F \u{1F6B6}\u200D\u2642\uFE0F \u{1F3C3} \u{1F3C3}\u200D\u2640\uFE0F \u{1F3C3}\u200D\u2642\uFE0F \u{1F45F} \u{1F97E}",
-  suitcase: "\u2708\uFE0F \u{1F9F3} \u{1F3D6}\uFE0F \u{1F3DD}\uFE0F \u{1F5FA}\uFE0F \u{1F6EB} \u{1F6EC} \u26F1\uFE0F \u{1F3D5}\uFE0F",
-  car: "\u{1F697} \u{1F699} \u{1F698} \u{1F695} \u{1F3CE}\uFE0F \u{1F690} \u{1F6FB} \u{1F50B} \u{1F17F}\uFE0F",
-  fuel: "\u26FD",
-  train: "\u{1F686} \u{1F684} \u{1F685} \u{1F687} \u{1F68C} \u{1F68B} \u{1F689} \u{1F68A} \u{1F68D} \u{1F68E} \u{1F688} \u{1F683}",
-  gift: "\u{1F381} \u{1F382} \u{1F9C1}",
-  balloon: "\u{1F388} \u{1F389} \u{1F973} \u{1F38A} \u{1FA85} \u{1F37E} \u{1F942}",
-  piano: "\u{1F3B9} \u{1F3BC}",
-  note: "\u{1F3B5} \u{1F3B6} \u{1F3B8} \u{1F3A7} \u{1F3A4} \u{1F3B7} \u{1F3BA} \u{1F941} \u{1F3BB} \u{1FA95} \u{1F4FB}",
-  box: "\u{1F4E6} \u{1F3F7}\uFE0F",
-  bag: "\u{1F6CD}\uFE0F \u{1F45C} \u{1F45B} \u{1F392}",
-  pawn: "\u265F\uFE0F \u265E \u265C \u265B \u265A",
-  lipstick: "\u{1F484} \u{1F485} \u{1F48B} \u{1F460} \u{1F451} \u{1FA9E} \u{1F483} \u{1F57A} \u{1F3AD}",
-  clapper: "\u{1F3AC} \u{1F39E}\uFE0F \u{1F37F} \u{1F4FD}\uFE0F \u{1F3A6} \u{1F39F}\uFE0F \u{1F3AB} \u{1F4FA}",
-  shower: "\u{1F6BF} \u{1F6C1}",
-  toothbrush: "\u{1FAA5}",
-  trash: "\u{1F5D1}\uFE0F \u267B\uFE0F",
-  water: "\u{1F4A7} \u{1F6B0} \u{1F964} \u{1F9C3} \u{1F95B} \u{1F376} \u{1FAD7}",
-  gamepad: "\u{1F3AE} \u{1F579}\uFE0F \u{1F3B2} \u{1F9E9} \u{1F0CF} \u{1F47E}",
-  bulb: "\u{1F4A1} \u{1F9E0} \u{1F914} \u{1F9D0} \u{1F50D} \u{1F50E}",
-  clock: "\u23F0 \u23F1\uFE0F \u23F2\uFE0F \u231B \u23F3 \u{1F550} \u{1F551} \u{1F552} \u{1F553} \u{1F554} \u{1F555} \u{1F556} \u{1F557} \u{1F558} \u{1F559} \u{1F55A} \u{1F55B}",
-  sun: "\u2600\uFE0F \u{1F305} \u{1F304} \u{1F31E} \u{1F324}\uFE0F \u26C5",
-  moon: "\u{1F319} \u{1F31C} \u{1F31B} \u{1F31A} \u{1F303}",
-  heart: "\u2764\uFE0F \u{1F9E1} \u{1F49B} \u{1F49A} \u{1F499} \u{1F49C} \u{1FA77} \u{1F90D} \u{1F495} \u{1F496} \u{1F497} \u{1F493} \u{1F49E} \u{1F970} \u{1F60D} \u{1F618}",
-  bubble: "\u{1F4AC} \u{1F5E8}\uFE0F \u{1F5E3}\uFE0F \u{1F4AD}",
-  house: "\u{1F3E0} \u{1F3E1} \u{1F511} \u{1F5DD}\uFE0F \u{1F6AA} \u{1F6CB}\uFE0F \u{1F3E2} \u{1F3D8}\uFE0F",
-  star: "\u2B50 \u{1F31F} \u2728 \u{1F3C6} \u{1F947} \u{1F3C5} \u{1F3AF} \u{1F680}",
-  pin: "\u{1F4CC} \u{1F4CD}",
-  bike: "\u{1F6B2} \u{1F6B4} \u{1F6B4}\u200D\u2640\uFE0F \u{1F6B4}\u200D\u2642\uFE0F \u{1F6F4}",
-  clipboard: "\u2705 \u2611\uFE0F \u2714\uFE0F \u{1F4CB}"
-};
-var EMOJI_ICON = /* @__PURE__ */ new Map();
-for (const [id, list2] of Object.entries(BY_EMOJI)) for (const e of list2.split(" ")) EMOJI_ICON.set(e.replace(/️/g, ""), id);
-var BY_WORD = [
-  ["mail", "email mail mails courriel courrier lettre"],
-  ["calendar", "reunion meeting rdv rendez agenda daily standup"],
-  ["phone", "telephone appel appeler tel rappeler"],
-  ["video", "visio zoom teams video"],
-  ["chart", "presentation slides deck pitch"],
-  ["laptop", "code coder dev bug debug ordinateur pc ordi review deploy"],
-  ["palette", "design dessin dessiner peinture peindre art maquette"],
-  ["pencil", "ecrire redaction rediger rapport note notes compte rendu doc"],
-  ["book", "lire lecture livre article veille roman bd"],
-  ["folder", "dossier administratif admin papiers formulaire assurance syndic copro classer trier"],
-  ["money", "facture impot impots banque budget compta virement payer argent"],
-  ["cap", "formation cours apprendre etudier reviser certif certification examen"],
-  ["broom", "menage nettoyer ranger rangement aspirateur poussiere serpillere"],
-  ["laundry", "linge lessive machine etendre plier repassage"],
-  ["pan", "cuisine cuisiner recette cuire preparer"],
-  ["plate", "repas diner dejeuner manger gouter petit dej"],
-  ["cart", "courses supermarche epicerie marche"],
-  ["plant", "plante plantes jardin arroser arrosage"],
-  ["wrench", "bricolage bricoler reparer reparation travaux monter"],
-  ["rabbit", "lapin lapins alvin clapier cage"],
-  ["paw", "chat chats chien chiens animal veterinaire litiere"],
-  ["people", "famille parents enfants amis amie ami"],
-  ["dumbbell", "sport gym muscu musculation salle entrainement"],
-  ["lotus", "yoga meditation mediter respiration relaxation etirements"],
-  ["health", "medecin docteur dentiste kine pharmacie ordonnance sante"],
-  ["sleep", "dormir sieste dodo coucher sommeil"],
-  ["coffee", "cafe the pause"],
-  ["sneaker", "marche marcher promenade balade courir running"],
-  ["suitcase", "voyage vacances valise avion billet"],
-  ["fuel", "essence carburant plein"],
-  ["car", "voiture conduire garage"],
-  ["train", "train tram bus metro transport"],
-  ["gift", "cadeau anniversaire"],
-  ["balloon", "fete soiree apero"],
-  ["piano", "piano solfege"],
-  ["note", "musique chanson guitare chanter repetition"],
-  ["box", "colis poste envoyer livraison"],
-  ["bag", "achat acheter boutique shopping"],
-  ["pawn", "echecs echec"],
-  ["lipstick", "drag maquillage costume perruque show"],
-  ["clapper", "film films cinema serie cinepride"],
-  ["shower", "douche bain"],
-  ["toothbrush", "dents brosser"],
-  ["trash", "poubelle poubelles dechets recyclage"],
-  ["water", "boire eau hydratation"],
-  ["gamepad", "jeu jouer jeux console"],
-  ["bulb", "idee reflechir reflexion brainstorm"],
-  ["clock", "reveil heure minuteur"],
-  ["sun", "matin lever"],
-  ["moon", "soir nuit"],
-  ["heart", "amour couple date"],
-  ["bubble", "message messages sms discuter repondre"],
-  ["house", "maison appart appartement demenagement"],
-  ["bike", "velo"]
-];
-var fold = (s) => String(s ?? "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-var WORD_ICON = /* @__PURE__ */ new Map();
-for (const [id, words2] of BY_WORD) for (const w of words2.split(" ")) if (!WORD_ICON.has(w)) WORD_ICON.set(w, id);
-var words = (s) => fold(s).split(/[^a-z0-9]+/).filter(Boolean).flatMap((w) => w.length > 4 && /[sx]$/.test(w) ? [w, w.slice(0, -1)] : [w]);
-var BY_GROUP = { 0: "heart", 1: "people", 3: "paw", 4: "plate", 5: "car", 6: "star", 7: "clipboard", 8: "star" };
-var DEFAULT_GAME_ICON = "pin";
-function gameIconFor(emoji, title, row) {
-  const e = String(emoji ?? "").replace(/️/g, "");
-  const byEmoji = EMOJI_ICON.get(e);
-  if (byEmoji) return byEmoji;
-  const hit = words(title).filter((w) => WORD_ICON.has(w)).pop();
-  if (hit) return WORD_ICON.get(hit);
-  if (row) {
-    for (const w of words(row[1] + " " + row[2])) if (WORD_ICON.has(w)) return WORD_ICON.get(w);
-    if (BY_GROUP[row[3]]) return BY_GROUP[row[3]];
-  }
-  return DEFAULT_GAME_ICON;
-}
-var gameIconSVG = (id) => `<svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">${GAME_ICONS[id] || GAME_ICONS[DEFAULT_GAME_ICON]}</svg>`;
-var GAME_ICON_EMOJIS = BY_EMOJI;
 
 // tests/domain/settings.test.ts
 spec("H1", "updateSettings valide chaque r\xE9glage", () => {
@@ -3769,33 +3694,12 @@ spec("H6", "vives : fond nettement plus color\xE9 (clart\xE9 des panneaux Retrom
   expect(bad.slice(0, 6)).toEqual([]);
   expect(palette("blue", "triadic", false, "soft")).toEqual(palette("blue", "triadic", false));
 });
-spec("H7", "style Jeu : accept\xE9 et m\xE9moris\xE9", () => {
-  expect(STYLES).toEqual(["modern", "skeuo", "brutal", "game"]);
-  expect(updateSettings(createState(), { style: "game" }).settings.style).toBe("game");
-  expect(normalizeState({ settings: { style: "game" } }).settings.style).toBe("game");
-});
-spec("H7", "ic\xF4nes du Jeu : une par emoji automatique, puis les mots du titre, puis la cat\xE9gorie, sinon la punaise", () => {
-  const missing = DICTIONARY_EMOJIS.filter((e) => gameIconFor(e, "") === DEFAULT_GAME_ICON);
-  expect(missing).toEqual([]);
-  expect(DICTIONARY_EMOJIS.length).toBeGreaterThan(35);
-  expect([gameIconFor("\u{1F4E7}", "x"), gameIconFor("\u{1F6D2}"), gameIconFor("\u{1F430}"), gameIconFor("\u26FD"), gameIconFor("\u{1F3AC}"), gameIconFor("\u{1F4CC}")]).toEqual(["mail", "cart", "rabbit", "fuel", "clapper", "pin"]);
-  expect(gameIconFor("\u2709\uFE0F")).toBe(gameIconFor("\u2709"));
-  expect(gameIconFor("\u{1F984}", "Nettoyer la cage d'Alvin")).toBe("rabbit");
-  expect(gameIconFor("\u{1F984}", "S\xE9ance de Kin\xE9")).toBe("health");
-  expect(gameIconFor("\u{1F992}", "Girafe", ["\u{1F992}", "girafe", "animal girafe", 3])).toBe("paw");
-  expect(gameIconFor("\u{1F968}", "Bretzel", ["\u{1F968}", "bretzel", "nourriture", 4])).toBe("plate");
-  expect(gameIconFor("\u{1F984}", "Truc")).toBe("pin");
-  for (const id of Object.keys(GAME_ICON_EMOJIS)) expect([id, id in GAME_ICONS]).toEqual([id, true]);
-  const okClass = /^(f-[a-z]|ln|hl|ns|f-none)$/;
-  for (const [id, svg] of Object.entries(GAME_ICONS)) {
-    const tags = [...svg.matchAll(/<\/?([a-z]+)/g)].map((m) => m[1]);
-    expect([id, tags.every((t) => ["path", "rect", "circle", "ellipse", "g"].includes(t))]).toEqual([id, true]);
-    const classes = [...svg.matchAll(/class="([^"]+)"/g)].flatMap((m) => m[1].split(" "));
-    expect([id, classes.every((c) => okClass.test(c))]).toEqual([id, true]);
-    expect([id, (svg.match(/<g\b/g) || []).length === (svg.match(/<\/g>/g) || []).length]).toEqual([id, true]);
-  }
-  expect(Object.keys(GAME_ICONS).length).toBeGreaterThan(55);
-  expect(gameIconSVG("mail").startsWith('<svg viewBox="0 0 48 48" aria-hidden="true"')).toBe(true);
+spec("H4", "style Jeu retir\xE9 : un appareil qui l'utilisait repasse en Moderne et garde ses autres r\xE9glages", () => {
+  expect(STYLES).toEqual(["modern", "skeuo", "brutal"]);
+  const s = normalizeState({ settings: { style: "game", theme: "dark", accent: "blue", harmony: "triadic" } }).settings;
+  expect([s.style, s.theme, s.accent, s.harmony]).toEqual(["modern", "dark", "blue", "triadic"]);
+  const retro = updateSettings(createState(), { style: "skeuo" });
+  expect(updateSettings(retro, { style: "game" }).settings.style).toBe("skeuo");
 });
 
 // tests/domain/timer-invariants.test.ts

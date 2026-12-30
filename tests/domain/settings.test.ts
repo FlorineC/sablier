@@ -1,7 +1,6 @@
-/** Tests du domaine — Réglages, couleurs, style Jeu (H). */
+/** Tests du domaine — Réglages, couleurs, styles (H). */
 import { spec, expect } from "../testkit.ts";
 import * as C from "../../src/domain/index.ts";
-import * as G from "../../src/ui/game-icons.ts";
 
 spec("H1", "updateSettings valide chaque réglage", () => {
   let s = C.updateSettings(C.createState(), { sound: false, autoStartNext: false, defaultMinutes: "45", theme: "dark", showDone: true });
@@ -122,33 +121,10 @@ spec("H6", "vives : fond nettement plus coloré (clarté des panneaux Retroma), 
   expect(C.palette("blue", "triadic", false, "soft")).toEqual(C.palette("blue", "triadic", false));
 });
 
-spec("H7", "style Jeu : accepté et mémorisé", () => {
-  expect(C.STYLES).toEqual(["modern", "skeuo", "brutal", "game"]);
-  expect(C.updateSettings(C.createState(), { style: "game" }).settings.style).toBe("game");
-  expect(C.normalizeState({ settings: { style: "game" } }).settings.style).toBe("game");
-});
-
-spec("H7", "icônes du Jeu : une par emoji automatique, puis les mots du titre, puis la catégorie, sinon la punaise", () => {
-  const missing = C.DICTIONARY_EMOJIS.filter((e) => G.gameIconFor(e, "") === G.DEFAULT_GAME_ICON);
-  expect(missing).toEqual([]);
-  expect(C.DICTIONARY_EMOJIS.length).toBeGreaterThan(35);
-  expect([G.gameIconFor("📧", "x"), G.gameIconFor("🛒"), G.gameIconFor("🐰"), G.gameIconFor("⛽"), G.gameIconFor("🎬"), G.gameIconFor("📌")]).toEqual(["mail", "cart", "rabbit", "fuel", "clapper", "pin"]);
-  expect(G.gameIconFor("✉️")).toBe(G.gameIconFor("✉"));
-  expect(G.gameIconFor("🦄", "Nettoyer la cage d'Alvin")).toBe("rabbit");
-  expect(G.gameIconFor("🦄", "Séance de Kiné")).toBe("health");
-  expect(G.gameIconFor("🦒", "Girafe", ["🦒", "girafe", "animal girafe", 3])).toBe("paw");
-  expect(G.gameIconFor("🥨", "Bretzel", ["🥨", "bretzel", "nourriture", 4])).toBe("plate");
-  expect(G.gameIconFor("🦄", "Truc")).toBe("pin");
-  // chaque icône citée existe, et chaque dessin n'utilise que les formes et classes de la famille
-  for (const id of Object.keys(G.GAME_ICON_EMOJIS)) expect([id, id in G.GAME_ICONS]).toEqual([id, true]);
-  const okClass = /^(f-[a-z]|ln|hl|ns|f-none)$/;
-  for (const [id, svg] of Object.entries(G.GAME_ICONS)) {
-    const tags = [...svg.matchAll(/<\/?([a-z]+)/g)].map((m) => m[1]);
-    expect([id, tags.every((t) => ["path", "rect", "circle", "ellipse", "g"].includes(t))]).toEqual([id, true]);
-    const classes = [...svg.matchAll(/class="([^"]+)"/g)].flatMap((m) => m[1].split(" "));
-    expect([id, classes.every((c) => okClass.test(c))]).toEqual([id, true]);
-    expect([id, (svg.match(/<g\b/g) || []).length === (svg.match(/<\/g>/g) || []).length]).toEqual([id, true]);
-  }
-  expect(Object.keys(G.GAME_ICONS).length).toBeGreaterThan(55);
-  expect(G.gameIconSVG("mail").startsWith('<svg viewBox="0 0 48 48" aria-hidden="true"')).toBe(true);
+spec("H4", "style Jeu retiré : un appareil qui l'utilisait repasse en Moderne et garde ses autres réglages", () => {
+  expect(C.STYLES).toEqual(["modern", "skeuo", "brutal"]);
+  const s = C.normalizeState({ settings: { style: "game", theme: "dark", accent: "blue", harmony: "triadic" } }).settings;
+  expect([s.style, s.theme, s.accent, s.harmony]).toEqual(["modern", "dark", "blue", "triadic"]);
+  const retro = C.updateSettings(C.createState(), { style: "skeuo" });
+  expect(C.updateSettings(retro, { style: "game" }).settings.style).toBe("skeuo");
 });

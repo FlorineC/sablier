@@ -8,6 +8,7 @@ import { createState, newList } from "./state.ts";
 import { DEFAULT_SETTINGS, normalizeSettings } from "./settings.ts";
 import { REQUESTS_MAX } from "./history.ts";
 import { cleanTiming } from "./routines.ts";
+import { normalizeAgenda } from "./agenda.ts";
 import { pinActiveFirst } from "./timer.ts";
 import { migrateEmoji, suggestEmoji } from "./emoji.ts";
 import { normalizeHHMM, toStoredMinutes } from "./time.ts";
@@ -154,6 +155,7 @@ export function normalizeState(raw: unknown): AppState {
       return out;
     })
     .filter((r: Routine) => r.items.length > 0);
+  s.agenda = normalizeAgenda(raw.agenda);
   s.settings = normalizeSettings(raw.settings);
   s.updatedAtMs = isFiniteNumber(raw.updatedAtMs) ? raw.updatedAtMs : 0;
   s.history = Array.isArray(raw.history) ? raw.history.filter((x: unknown) => typeof x === "string").slice(0, HISTORY_MAX) : [];

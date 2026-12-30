@@ -1,15 +1,17 @@
 /**
- * Fenêtres (« fiches ») accessibles : le focus entre dans la fenêtre, y reste (Tab boucle) et revient
- * d'où il venait à la fermeture. Une seule fenêtre ouverte à la fois.
+ * Fenêtres (« fiches ») : des <dialog> modaux. Le navigateur garde le focus dedans, rend le reste de la
+ * page inerte, ferme avec Échap (ou le geste Retour de Chrome sur Android) et rend le focus à la fermeture.
+ * Une seule fenêtre ouverte à la fois.
  */
 import { $, coarsePointer } from "../dom.ts";
 
-const SHEETS = ["listsSheet", "taskSheet", "listSheet", "routineMenu", "confirmSheet", "dataSheet", "deadlineSheet", "launchSheet", "shortcutsSheet", "emojiSheet"];
-let returnFocus: HTMLElement | null = null;
+/** La fenêtre ouverte, tant que sa fermeture n'a pas été traitée. */
+let current: HTMLDialogElement | null = null;
 const resets: Array<() => void> = [];
 let confirmAction: (() => void) | null = null;
 
-export const anySheetOpen = (): boolean => SHEETS.some((id) => !$(id).hidden);
+export const anySheetOpen = (): boolean => document.querySelector("dialog[open]") !== null;
+export const isSheetOpen = (id: string): boolean => $<HTMLDialogElement>(id).open;
 
 /** Ce qu'une fenêtre doit oublier quand elle se ferme (la tâche ou la routine concernée…). */
 export const onSheetsClosed = (fn: () => void): void => {
@@ -17,28 +19,27 @@ export const onSheetsClosed = (fn: () => void): void => {
 };
 
 export function openSheet(id: string): void {
-  const ae = document.activeElement as HTMLElement | null;
-  if (!anySheetOpen()) returnFocus = ae && ae !== document.body ? ae : null;
-  const sheet = $(id);
-  sheet.hidden = false;
+  const sheet = $<HTMLDialogElement>(id);
+  if (current && current !== sheet) closeSheets();
+  current = sheet;
+  if (!sheet.open) sheet.showModal();
   // Au doigt, on ne place pas le focus dans un champ : ça ouvrirait le clavier ou le sélecteur d'heure.
   const first = coarsePointer()
     ? sheet.querySelector<HTMLElement>(".sheet-head .icon-btn, button")
     : sheet.querySelector<HTMLElement>("input:not([type=hidden]):not([disabled]), textarea, select, button:not([disabled]):not(.icon-btn)") || sheet.querySelector<HTMLElement>("button");
-  if (first && !sheet.contains(document.activeElement)) first.focus({ preventScroll: true });
+  first?.focus({ preventScroll: true });
+}
+
+/** Après une fermeture, demandée ici ou par le navigateur (Échap, Retour). */
+function forget(): void {
+  current = null;
+  confirmAction = null;
+  for (const reset of resets) reset();
 }
 
 export function closeSheets(): void {
-  const wasOpen = anySheetOpen();
-  const ae = document.activeElement as HTMLElement | null;
-  if (ae && ae.closest && ae.closest(".scrim")) ae.blur(); // sinon le champ masqué garde le clavier
-  SHEETS.forEach((id) => {
-    $(id).hidden = true;
-  });
-  confirmAction = null;
-  for (const reset of resets) reset();
-  if (wasOpen && returnFocus && document.contains(returnFocus) && returnFocus.offsetParent !== null) returnFocus.focus({ preventScroll: true });
-  returnFocus = null;
+  current?.close();
+  forget();
 }
 
 /** Demande de confirmation ; `action` s'exécute si Florine confirme. */
@@ -52,25 +53,20 @@ export function askConfirm(message: string, okLabel: string, action: () => void)
 }
 
 export function initSheets(): void {
-  document.addEventListener("keydown", (e) => {
-    if (e.key !== "Tab" || !anySheetOpen()) return;
-    const sheet = SHEETS.map((id) => $(id)).find((x) => !x.hidden)!;
-    const focusables = [...sheet.querySelectorAll<HTMLElement>("button, input, select, textarea, [tabindex]")].filter((x) => !(x as HTMLButtonElement).disabled && x.offsetParent !== null && x.tabIndex >= 0);
-    if (!focusables.length) return;
-    const i = focusables.indexOf(document.activeElement as HTMLElement);
-    if (e.shiftKey && i <= 0) {
-      e.preventDefault();
-      focusables[focusables.length - 1].focus();
-    } else if (!e.shiftKey && i === focusables.length - 1) {
-      e.preventDefault();
-      focusables[0].focus();
-    }
+  document.querySelectorAll<HTMLDialogElement>("dialog.scrim").forEach((sheet) => {
+    // « close » arrive après coup : une autre fenêtre a pu s'ouvrir entre-temps
+    sheet.addEventListener("close", () => {
+      if (sheet === current && !sheet.open) forget();
+    });
+    // Clic sur le voile. L'appui doit aussi commencer dessus : une sélection de texte relâchée à côté ne ferme pas.
+    let pressedOutside = false;
+    sheet.addEventListener("pointerdown", (e) => {
+      pressedOutside = e.target === sheet;
+    });
+    sheet.addEventListener("click", (e) => {
+      if (e.target === sheet && pressedOutside) closeSheets();
+    });
   });
-  document.querySelectorAll<HTMLElement>(".scrim").forEach((s) =>
-    s.addEventListener("click", (e) => {
-      if (e.target === s) closeSheets();
-    }),
-  );
   $("confirmOk").addEventListener("click", () => {
     const action = confirmAction;
     closeSheets();

@@ -9,13 +9,26 @@ import { openTaskSheet } from "./sheets/task-sheet.ts";
 import { openDeadline } from "./sheets/deadline-sheet.ts";
 import { openShortcuts } from "./sheets/small-sheets.ts";
 
-const TABS = ["list", "later", "done", "routines", "settings"];
+const TABS = ["list", "agenda", "later", "done", "routines", "settings"];
+
+/** Quitte la célébration ou la vue maximisée ; false s'il n'y avait rien à quitter. */
+function leaveOverlay(): boolean {
+  if (isCelebrating()) stopCelebrating();
+  else if (app.view === "focus") go("list");
+  else return false;
+  return true;
+}
+
+/** Bouton Retour d'Android (appelé par MainActivity) ; false : l'appli peut passer en arrière-plan. */
+function goBack(): boolean {
+  if (!anySheetOpen()) return leaveOverlay();
+  closeSheets();
+  return true;
+}
 
 function onKey(e: KeyboardEvent): void {
   if (e.key === "Escape") {
-    if (anySheetOpen()) closeSheets();
-    else if (isCelebrating()) stopCelebrating();
-    else if (app.view === "focus") go("list");
+    if (!anySheetOpen()) leaveOverlay(); // une fenêtre ouverte : le navigateur la ferme lui-même
     return;
   }
   const target = e.target as HTMLElement | null;
@@ -53,10 +66,11 @@ function onKey(e: KeyboardEvent): void {
       startIfIdle();
       go("focus");
     }
-  } else if (/^[1-5]$/.test(e.key)) go(TABS[+e.key - 1]);
+  } else if (/^[1-6]$/.test(e.key)) go(TABS[+e.key - 1]);
   else if (e.key === "[" || e.key === "]") stepList(e.key === "]" ? 1 : -1);
 }
 
 export function initKeyboard(): void {
   document.addEventListener("keydown", onKey);
+  (window as unknown as { sablierRetour: () => boolean }).sablierRetour = goBack;
 }

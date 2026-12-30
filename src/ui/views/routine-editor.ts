@@ -57,7 +57,7 @@ export function renderItems(): void {
     .map(
       (it, i) => `<li class="re-item" data-i="${i}">
   <span class="re-num">${i + 1}</span>
-  <button type="button" class="re-emoji" data-action="emoji" aria-label="Changer l'emoji de l'étape" title="Changer l'emoji">${emojiHTML(it.emoji || D.DEFAULT_EMOJI, it.title)}</button>
+  <button type="button" class="re-emoji" data-action="emoji" aria-label="Changer l'emoji de l'étape" title="Changer l'emoji">${emojiHTML(it.emoji || D.DEFAULT_EMOJI)}</button>
   <input class="re-title" data-f="title" value="${esc(it.title)}" aria-label="Titre de l'étape">
   <input class="re-dur" data-f="dur" type="text" inputmode="decimal" autocomplete="off" value="${D.fmtTimer(Math.round((stepMinutes(it) || 1) * 60))}" aria-label="Durée de l'étape (mm:ss, ou hh:mm:ss)">
   <span class="re-tools">
@@ -135,7 +135,7 @@ export function initRoutineEditor(): void {
       // l'emoji automatique suit le titre ; un emoji choisi à la main est conservé
       if (!it.emoji || it.emoji === D.suggestEmoji(it.title)) {
         it.emoji = D.suggestEmoji(input.value);
-        li.querySelector(".re-emoji")!.innerHTML = emojiHTML(it.emoji, input.value);
+        li.querySelector(".re-emoji")!.innerHTML = emojiHTML(it.emoji);
       }
       it.title = input.value;
     }

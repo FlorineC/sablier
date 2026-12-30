@@ -6,6 +6,7 @@ import "./domain/timer.test.ts";
 import "./domain/deadlines.test.ts";
 import "./domain/later-and-done.test.ts";
 import "./domain/routines.test.ts";
+import "./domain/agenda.test.ts";
 import "./domain/persistence.test.ts";
 import "./domain/alarms.test.ts";
 import "./domain/settings.test.ts";

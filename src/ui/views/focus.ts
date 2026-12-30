@@ -27,7 +27,7 @@ function update(t: number): void {
   const budget = slot ? slot.budgetSec : D.plannedSec(act);
   setText($("focusList"), list.name);
   $("focusReset").hidden = D.elapsedSec(s, act.id, t) <= 0;
-  setEmoji($("focusEmoji"), act.emoji, act.title);
+  setEmoji($("focusEmoji"), act.emoji);
   setText($("focusTitle"), act.title);
   setNotes($("focusNotes"), act.notes);
   const txt = D.fmtTimer(rem);

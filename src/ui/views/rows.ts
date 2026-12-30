@@ -4,7 +4,7 @@ import { emojiHTML } from "../emoji.ts";
 
 export function row({ id, cls, emoji, title, sub, actionsHtml }: { id: string; cls: string; emoji: string; title: string; sub: string; actionsHtml: string }): string {
   return `<div class="row ${cls}" data-id="${esc(id)}">
-  <div class="row-info"><span class="row-emoji">${emojiHTML(emoji, title)}</span>
+  <div class="row-info"><span class="row-emoji">${emojiHTML(emoji)}</span>
     <div class="row-text"><span class="row-title">${esc(title)}</span><span class="row-sub">${esc(sub)}</span></div></div>
   <div class="row-actions">${actionsHtml}</div>
 </div>`;

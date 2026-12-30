@@ -21,6 +21,7 @@ export * from "./timer.ts";
 export * from "./tasks.ts";
 export * from "./lists.ts";
 export * from "./routines.ts";
+export * from "./agenda.ts";
 export * from "./alerts.ts";
 export * from "./sync.ts";
 export * from "./normalize.ts";

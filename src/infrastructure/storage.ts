@@ -21,7 +21,10 @@ const KEYS = {
   /** Appli Android : notification « minuteur en cours » (on/off). */
   ongoing: "sablier.ongoing",
   /** Appli Android : alarmes de toutes les tâches, ou seulement de celles lancées ici. */
+  agendaMode: "sablier.agendaMode",
   alarmScope: "sablier.alarmScope",
+  /** Apparence affichée, relue par index.html avant le premier affichage. */
+  look: "sablier.look",
 } as const;
 
 function read(key: string): string | null {
@@ -109,3 +112,16 @@ export const ongoingEnabled = (): boolean => read(KEYS.ongoing) !== "off";
 export const setOngoingEnabled = (on: boolean): void => write(KEYS.ongoing, on ? "on" : "off");
 export const alarmScope = (): string => read(KEYS.alarmScope) || "all";
 export const setAlarmScope = (scope: string): void => write(KEYS.alarmScope, scope);
+
+/** Planning : vue « semaine » ou « jour », propre à l'appareil. */
+export const agendaMode = (): "week" | "day" => (read(KEYS.agendaMode) === "day" ? "day" : "week");
+export const setAgendaMode = (mode: "week" | "day"): void => write(KEYS.agendaMode, mode);
+
+/** Apparence (attributs de la page et variables de couleurs) : écrite seulement si elle a changé. */
+let savedLook: string | null = null;
+export function saveLook(look: { data: Record<string, string>; palette: string }): void {
+  const json = JSON.stringify(look);
+  if (json === savedLook) return;
+  savedLook = json;
+  write(KEYS.look, json);
+}

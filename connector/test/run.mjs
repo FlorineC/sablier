@@ -695,6 +695,51 @@ test("dépôt : chaque package-lock.json correspond à son package.json (npm ci 
   }
 });
 
+// ---------------------------------------------------------------- planning de la semaine (P3)
+const B = (start, end, title, kind, extra = {}) => ({ start, end, title, kind, ...extra });
+test("semaine 1 — écrire puis lire ; les autres jours et les listes ne bougent pas", async () => {
+  const st = withRoutine();
+  await day(st, "write_day", { date: TODAY, mode: "replace", tasks: [T("Emails", 10)] });
+  const before = state(st);
+  const r = await day(st, "write_week", { days: [
+    { date: TOMORROW, label: "télétravail", blocks: [B("12:00", "13:00", "Sport", "sport"), B("08:00", "09:30", "Parcours dev", "study", { note: "2 × 45 min" })] },
+    { date: TODAY, blocks: [B("19:00", "24:00", "Amis", "outing")] },
+  ] });
+  assert.deepEqual([r.ok, r.unchanged, r.days_written], [true, false, [TODAY, TOMORROW]]);
+  const w = await day(st, "get_week", { date: TODAY });
+  assert.deepEqual([w.from, w.to, w.days.length], ["2026-11-30", "2026-12-06", 7]);
+  assert.deepEqual(w.days[4], { date: TOMORROW, weekday: "vendredi", label: "télétravail", blocks: [B("08:00", "09:30", "Parcours dev", "study", { note: "2 × 45 min" }), B("12:00", "13:00", "Sport", "sport")] });
+  assert.deepEqual(w.days[0].blocks, []);
+  const after = state(st);
+  assert.deepEqual(after.lists, before.lists);
+  assert.equal(after.currentListId, before.currentListId);
+  assert.ok(after.updatedAtMs > before.updatedAtMs);
+  // un seul jour refait : l'autre reste ; un tableau vide vide le jour
+  await day(st, "write_week", { days: [{ date: TOMORROW, blocks: [] }] });
+  assert.deepEqual(state(st).agenda.map((d) => d.id), [TODAY]);
+  // rejouer à l'identique n'écrit rien
+  const n = st.writes;
+  assert.equal((await day(st, "write_week", { days: [{ date: TOMORROW, blocks: [] }] })).unchanged, true);
+  assert.equal(st.writes, n);
+});
+test("semaine 2 — blocs refusés avec une explication, rien n'est écrit", async () => {
+  const st = withRoutine();
+  const bad = async (days, re) => assert.rejects(day(st, "write_week", { days }), (e) => e.code === "invalid_input" && re.test(e.message));
+  await bad([], /au moins un jour/);
+  await bad([{ date: "demain", blocks: [] }], /YYYY-MM-DD/);
+  await bad([{ date: "2026-02-31", blocks: [] }], /YYYY-MM-DD/);
+  await bad([{ date: TODAY }], /blocks/);
+  await bad([{ date: TODAY, blocks: [] }, { date: TODAY, blocks: [] }], /deux fois/);
+  await bad([{ date: "2027-12-01", blocks: [] }], /entre/);
+  await bad([{ date: TODAY, blocks: [B("9h", "10:00", "A", "work")] }], /start/);
+  await bad([{ date: TODAY, blocks: [B("10:00", "10:00", "A", "work")] }], /après/);
+  await bad([{ date: TODAY, blocks: [B("10:00", "11:00", "", "work")] }], /title/);
+  await bad([{ date: TODAY, blocks: [B("10:00", "11:00", "x".repeat(61), "work")] }], /title/);
+  await bad([{ date: TODAY, blocks: [B("10:00", "11:00", "A", "travail")] }], /kind/);
+  await bad([{ date: TODAY, blocks: [B("10:00", "11:00", "A", "work"), B("10:30", "12:00", "B", "work")] }], /chevauche/);
+  assert.equal(st.writes, 0);
+});
+
 let failed = 0;
 for (const t of tests) {
   try { await t.fn(); console.log("✓", t.name); }

@@ -10,7 +10,7 @@ import { parseFirebaseConfig } from "../infrastructure/firebase-config.ts";
 import type { FirebaseConfig } from "../infrastructure/firebase-config.ts";
 import { hasSavedFirebaseConfig, loadFirebaseConfig, saveFirebaseConfig } from "../infrastructure/storage.ts";
 import { setLocalOnly } from "./live.ts";
-import { closeSheets } from "./sheets/sheets.ts";
+import { closeSheets, isSheetOpen, openSheet } from "./sheets/sheets.ts";
 
 type Any = any;
 const win = window as unknown as Record<string, Any>;
@@ -57,11 +57,9 @@ async function firebaseConfig(): Promise<{ cfg: FirebaseConfig | null; error?: b
 }
 
 const openAuth = () => {
+  if (isSheetOpen("authSheet")) return;
   $("authError").hidden = true;
-  $("authSheet").hidden = false;
-};
-const closeAuth = () => {
-  $("authSheet").hidden = true;
+  openSheet("authSheet");
 };
 
 async function authAction(kind: "login" | "create"): Promise<void> {
@@ -107,7 +105,7 @@ async function initFirebase(cfg: FirebaseConfig): Promise<void> {
     fbUser = user;
     renderAccount(user);
     if (user) {
-      closeAuth();
+      if (isSheetOpen("authSheet")) closeSheets();
       app.sync.connect(firestoreDocument(fb, db, fb.doc(db, "users", user.uid)), "fb:" + user.uid);
     } else {
       app.sync.disconnect();
@@ -155,12 +153,9 @@ export function initAccount(): void {
     $input("fbConfigText").value = "";
     $("fbConfigError").hidden = true;
     $("fbConfigClear").hidden = !hasSavedFirebaseConfig();
-    $("fbConfigSheet").hidden = false;
-    $("fbConfigText").focus();
+    openSheet("fbConfigSheet");
   });
-  $("fbConfigClose").addEventListener("click", () => {
-    $("fbConfigSheet").hidden = true;
-  });
+  $("fbConfigClose").addEventListener("click", closeSheets);
   $("fbConfigSave").addEventListener("click", async () => {
     const cfg = parseFirebaseConfig($input("fbConfigText").value);
     if (!cfg) {
@@ -168,7 +163,7 @@ export function initAccount(): void {
       return;
     }
     saveFirebaseConfig(cfg);
-    $("fbConfigSheet").hidden = true;
+    closeSheets();
     if (fb && fbAuth) {
       location.reload(); // une autre configuration était active
       return;
@@ -186,17 +181,18 @@ export function initAccount(): void {
       openAuth();
     } else if (fbStatus !== "claude") go("settings");
   });
-  $("authLogin").addEventListener("click", () => void authAction("login"));
-  $("authCreate").addEventListener("click", () => void authAction("create"));
-  $("authPassword").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      void authAction("login");
-    }
+  $<HTMLFormElement>("authForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    void authAction("login");
   });
-  $("authSkip").addEventListener("click", () => {
-    authSkipped = true;
-    closeAuth();
+  $("authCreate").addEventListener("click", () => {
+    if ($<HTMLFormElement>("authForm").reportValidity()) void authAction("create");
+  });
+  $("authSkip").addEventListener("click", closeSheets);
+  $("authClose").addEventListener("click", closeSheets);
+  // Fermée sans se connecter (bouton, Échap, clic à côté) : on continue sans compte.
+  $("authSheet").addEventListener("close", () => {
+    if (!fbUser) authSkipped = true;
   });
   $("signOut").addEventListener("click", () => {
     authSkipped = true;

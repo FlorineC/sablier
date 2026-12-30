@@ -20,6 +20,7 @@ const ICONS: Record<string, [d: string, fill?: boolean, strokeWidth?: number]> =
   chevL: ["M15 6l-6 6 6 6"],
   chevR: ["M9 6l6 6-6 6"],
   list: ["M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"],
+  calendar: ["M4 6h16v14H4zM4 10.5h16M8.5 3v5M15.5 3v5M10 10.5V20"],
   done: ["M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM8 12.5l2.8 2.8L16 9.5"],
   repeat: ["M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"],
   settings: ["M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4"],

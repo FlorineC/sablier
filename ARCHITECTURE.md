@@ -32,6 +32,7 @@ une modification simplement, elles passent par `produce(state, draft => …)` (c
 | `schedule.ts` | **Le planning** : quand chaque tâche commence et finit, sous les heures limites (voir plus bas). |
 | `milestones.ts` | Les « fins voulues » (jalons), attachées à une place dans la file. |
 | `tasks.ts`, `lists.ts`, `routines.ts` | Ajouter, modifier, réordonner, déplacer ; listes ; routines. |
+| `agenda.ts` | Le planning en grosse maille (onglet Planning) : blocs par jour, écrits par Claude, sans lien avec le minuteur. |
 | `history.ts` | Terminées, journal des suppressions (lu par le planificateur), réponses du connecteur. |
 | `alerts.ts` | Fin du temps, passage automatique, avertissement, alarmes Android, titre de l'onglet. |
 | `sync.ts` | Versions (`updatedAtMs`, `history`) et **fusion à trois voies** de deux états. |
@@ -90,7 +91,7 @@ base : `commit` (avec « Annuler », bandeau, célébration) et `render`. Les vu
 | Dossier / fichier | Contenu |
 |---|---|
 | `views/` | Une vue par partie de l'écran : barre des listes, récapitulatif, carte « Maintenant », file, glisser-déposer, Plus tard / Terminées, routines, éditeur de routine, réglages, vue maximisée, mise en page. |
-| `sheets/` | Les fenêtres : base accessible (`sheets.ts`), fiche d'une tâche, sélecteur d'emoji, fin voulue, lancement d'une routine, raccourcis et données. |
+| `sheets/` | Les fenêtres, des `<dialog>` modaux : ouverture et fermeture (`sheets.ts`), fiche d'une tâche, sélecteur d'emoji, fin voulue, lancement d'une routine, raccourcis et données. |
 | `actions.ts` | Les gestes partagés (démarrer, terminer, régler le temps…). |
 | `live.ts` | Le battement : signaux de fin et d'avertissement, passage automatique. |
 | `account.ts` | Où vivent les données : Claude, Firebase (compte), ou l'appareil seul. |

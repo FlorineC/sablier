@@ -5,12 +5,13 @@ import type { View } from "../app.ts";
 import { $, $input } from "../dom.ts";
 import { applyTheme } from "../theme.ts";
 
-const SECTIONS: Record<View, string> = { list: "viewList", later: "viewLater", done: "viewDone", routines: "viewRoutines", "routine-edit": "viewRoutineEdit", settings: "viewSettings", focus: "viewFocus" };
+const SECTIONS: Record<View, string> = { list: "viewList", agenda: "viewAgenda", later: "viewLater", done: "viewDone", routines: "viewRoutines", "routine-edit": "viewRoutineEdit", settings: "viewSettings", focus: "viewFocus" };
 
 function renderLayout(): void {
   applyTheme(state().settings);
   const view = app.view;
   for (const [v, id] of Object.entries(SECTIONS)) $(id).hidden = view !== v;
+  $("app").dataset.view = view;
   $("listBarWrap").hidden = view !== "list";
   $("tabbar").hidden = view === "focus" || view === "routine-edit";
   const tabView = view === "routine-edit" ? "routines" : view;

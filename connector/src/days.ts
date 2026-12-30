@@ -4,7 +4,7 @@
  * Réponses en JSON. Ne touche jamais à une tâche faite ou supprimée.
  */
 import * as C from "../../src/domain/index.ts";
-import type { AppState, DoneTask, RemovedTask, Routine, RoutineTiming, Task, TaskList, TaskSource } from "../../src/domain/index.ts";
+import type { AgendaBlock, AgendaDay, AgendaKind, AppState, DoneTask, RemovedTask, Routine, RoutineTiming, Task, TaskList, TaskSource } from "../../src/domain/index.ts";
 import { finalizeChange } from "../../src/application/store.ts";
 import type { Store } from "./firebase.ts";
 import { localDate, dateAt, isoLocal, dayName, fmtTime } from "./time.ts";
@@ -300,6 +300,56 @@ function writeDay(s0: AppState, date: string, a: Args, specs: TaskSpec[], { now,
   return { state: s, result };
 }
 
+// ---------------------------------------------------------------- planning de la semaine (grosse maille)
+const WEEKDAYS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
+
+/** get_week : les sept jours de la semaine de `date`, même vides. */
+function weekView(state: AppState, date: string) {
+  const dates = C.weekOf(date);
+  const days = dates.map((d, i) => {
+    const planned = C.agendaDay(state, d);
+    return { date: d, weekday: WEEKDAYS[i], ...(planned?.label ? { label: planned.label } : {}), blocks: planned?.blocks ?? [] };
+  });
+  return { from: dates[0], to: dates[6], days };
+}
+
+function cleanBlock(b: Args, where: string): AgendaBlock {
+  if (!b || typeof b !== "object") throw new DayError("invalid_input", `${where} : objet attendu.`);
+  const start = HHMM(b.start), end = C.normalizeEnd(b.end);
+  if (!start) throw new DayError("invalid_input", `${where}.start : format HH:MM attendu.`);
+  if (!end) throw new DayError("invalid_input", `${where}.end : format HH:MM attendu (24:00 au plus tard).`);
+  if (C.minutesOfDay(end) <= C.minutesOfDay(start)) throw new DayError("invalid_input", `${where} : end doit être après start (après minuit, finir à 24:00).`);
+  const title = String(b.title ?? "").trim(), note = String(b.note ?? "").trim();
+  if (!title || title.length > C.AGENDA_TITLE_MAX) throw new DayError("invalid_input", `${where}.title : obligatoire, ${C.AGENDA_TITLE_MAX} caractères au plus.`);
+  if (note.length > C.AGENDA_NOTE_MAX) throw new DayError("invalid_input", `${where}.note : ${C.AGENDA_NOTE_MAX} caractères au plus.`);
+  if (!C.AGENDA_KINDS.includes(b.kind)) throw new DayError("invalid_input", `${where}.kind : une valeur parmi ${C.AGENDA_KINDS.join(", ")}.`);
+  return { start, end, title, kind: b.kind as AgendaKind, ...(note ? { note } : {}) };
+}
+
+/** write_week : jours vérifiés (dates permises, blocs valides et sans chevauchement). */
+function cleanWeek(arr: unknown, today: string): AgendaDay[] {
+  if (!Array.isArray(arr) || !arr.length) throw new DayError("invalid_input", "days : au moins un jour.");
+  const from = C.addDays(today, -C.AGENDA_PAST_DAYS), to = C.addDays(today, C.AGENDA_FUTURE_DAYS);
+  const seen = new Set<string>();
+  return arr.map((d: Args, i): AgendaDay => {
+    const where = `days[${i}]`;
+    const date = checkDate(d?.date, `${where}.date`);
+    if (C.addDays(date, 0) !== date) throw new DayError("invalid_input", `${where}.date : cette date n'existe pas (YYYY-MM-DD).`);
+    if (date < from || date > to) throw new DayError("invalid_input", `${where}.date : une date entre ${from} et ${to}.`);
+    if (seen.has(date)) throw new DayError("invalid_input", `${where}.date : ${date} est donné deux fois.`);
+    seen.add(date);
+    if (!Array.isArray(d.blocks) || d.blocks.length > C.AGENDA_BLOCKS_MAX) throw new DayError("invalid_input", `${where}.blocks : un tableau de ${C.AGENDA_BLOCKS_MAX} blocs au plus (vide = jour effacé).`);
+    const blocks = d.blocks.map((b: Args, j: number) => cleanBlock(b, `${where}.blocks[${j}]`)).sort((a: AgendaBlock, b: AgendaBlock) => C.minutesOfDay(a.start) - C.minutesOfDay(b.start));
+    blocks.forEach((b: AgendaBlock, j: number) => {
+      const next = blocks[j + 1];
+      if (next && C.minutesOfDay(next.start) < C.minutesOfDay(b.end)) throw new DayError("invalid_input", `${where} (${date}) : « ${b.title} » (${b.start}-${b.end}) chevauche « ${next.title} » (${next.start}-${next.end}).`);
+    });
+    const label = String(d.label ?? "").trim();
+    if (label.length > C.AGENDA_LABEL_MAX) throw new DayError("invalid_input", `${where}.label : ${C.AGENDA_LABEL_MAX} caractères au plus.`);
+    return { id: date, ...(label ? { label } : {}), blocks };
+  });
+}
+
 // ---------------------------------------------------------------- outils
 const DATE = { type: "string", description: "Journée, date locale (Paris) au format YYYY-MM-DD." };
 const TASK = {
@@ -371,6 +421,47 @@ export const DAY_TOOLS = [
       required: ["from", "to"],
     },
     annotations: { readOnlyHint: true },
+  },
+  {
+    name: "get_week", title: "Lire le planning de la semaine",
+    description: "Planning en grosse maille (onglet Planning de l'appli) de la semaine du lundi au dimanche qui contient date : pour chaque jour, ses blocs (start, end, title, kind, note) et son label. Ce n'est pas la liste des tâches (voir get_day). Lecture seule.",
+    inputSchema: { type: "object", properties: { date: DATE }, required: ["date"] }, annotations: { readOnlyHint: true },
+  },
+  {
+    name: "write_week", title: "Écrire le planning de la semaine",
+    description: "Écrit le planning en grosse maille de l'onglet Planning, façon emploi du temps d'école. À refaire chaque fois qu'une journée est planifiée ou replanifiée : le jour concerné, et les jours suivants que cela change. Chaque jour donné est remplacé en entier (blocks vide = jour effacé) ; les autres jours et les listes de tâches ne bougent pas. Grosse maille : regrouper les tâches en 6 à 14 blocs par jour (« Routine du matin », « Travail », « Ménage »…), 15 min au moins, titres courts (2 ou 3 mots, la colonne est étroite), sans chevauchement. Ne jamais y mettre de mot de passe.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        days: {
+          type: "array", minItems: 1,
+          items: {
+            type: "object",
+            properties: {
+              date: DATE,
+              label: { type: "string", description: `Précision sur la journée, ex. « télétravail » (facultatif, ${C.AGENDA_LABEL_MAX} caractères au plus).` },
+              blocks: {
+                type: "array", maxItems: C.AGENDA_BLOCKS_MAX,
+                items: {
+                  type: "object",
+                  properties: {
+                    start: { type: "string", description: "HH:MM." },
+                    end: { type: "string", description: "HH:MM, après start ; 24:00 au plus tard." },
+                    title: { type: "string", description: `${C.AGENDA_TITLE_MAX} caractères au plus.` },
+                    kind: { type: "string", enum: C.AGENDA_KINDS, description: "Couleur du bloc : routine (routine, repas, trajet, mails perso), work (travail), study (dev, certif), sport, music (piano, MAO), film (film à la maison), chores (ménage, courses), outing (ciné, amis, sortie), free (repos, temps libre), pet (soin d'Alvin), other (rendez-vous, autre)." },
+                    note: { type: "string", description: `Précision visible dans la vue Jour (facultatif, ${C.AGENDA_NOTE_MAX} caractères au plus).` },
+                  },
+                  required: ["start", "end", "title", "kind"],
+                },
+              },
+            },
+            required: ["date", "blocks"],
+          },
+        },
+        request_id: { type: "string", description: "Identifiant unique de l'appel (facultatif) pour pouvoir le rejouer sans effet de bord." },
+      },
+      required: ["days"],
+    },
   },
 ];
 export const DAY_TOOL_NAMES = new Set(DAY_TOOLS.map((t) => t.name));
@@ -445,6 +536,16 @@ export async function runDayTool(name: string, a: Args, store: Store, { now = Da
           ids.push(id);
         });
         return { state: s, result: { ok: true, date, list_id: list.id, created: !existing, created_ids: ids, tasks_count: list.tasks.length } };
+      });
+    }
+
+    case "get_week": return weekView(await load(), checkDate(a.date));
+
+    case "write_week": {
+      const days = cleanWeek(a.days, today);
+      return write((s0) => {
+        const state = C.setAgendaDays(s0, days, today);
+        return { state, result: { ok: true, days_written: days.map((d) => d.id).sort(), unchanged: state === s0 } };
       });
     }
 

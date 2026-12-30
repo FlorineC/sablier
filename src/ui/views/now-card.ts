@@ -30,7 +30,7 @@ function update(t: number): void {
   card.classList.toggle("is-paused", isActive && !running);
   card.classList.toggle("overtime", isActive && rem < 0);
   setText($("nowLabel"), !isActive ? "Prochaine" : rem <= 0 ? "Temps écoulé" : running ? "En cours" : "En pause");
-  setEmoji($("nowEmoji"), head.emoji, head.title);
+  setEmoji($("nowEmoji"), head.emoji);
   setText($("nowTitle"), head.title);
   // temps accordé différent du prévu (heure limite, ou temps réglé à la main) : les deux sont montrés
   const adjusted = Math.abs(budget - planned) >= 1;

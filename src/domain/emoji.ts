@@ -55,9 +55,6 @@ const DICTIONARY: ReadonlyArray<readonly [readonly string[], string]> = [
   [["drag", "maquillage", "costume", "perruque"], "💄"],
 ];
 
-/** Emojis du dictionnaire (le style Jeu a une icône pour chacun). */
-export const DICTIONARY_EMOJIS: string[] = [...new Set(DICTIONARY.map(([, e]) => e))];
-
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Mots reconnus aussi en début de mot (« appel » → « appeler »). */
 const PREFIX_STEMS = new Set(["appel", "admin", "copro", "muscu", "retro", "kine", "visio", "doc", "impot", "debug", "devel"]);

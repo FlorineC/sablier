@@ -1,5 +1,5 @@
 {
- "ranAt": "2026-12-27T21:29:37.349Z",
+ "ranAt": "2026-12-30T10:33:17.624Z",
  "results": [
   {
    "specId": "L1",
@@ -82,21 +82,6 @@
    "ok": true
   },
   {
-   "specId": "U1",
-   "name": "carte « Maintenant » : prochaine tâche, puis tâche en cours",
-   "ok": true
-  },
-  {
-   "specId": "U2",
-   "name": "file « À suivre » sans numéro",
-   "ok": true
-  },
-  {
-   "specId": "U3",
-   "name": "récapitulatif compact avec barre de progression",
-   "ok": true
-  },
-  {
    "specId": "B1",
    "name": "nombre de tâches et temps restant",
    "ok": true
@@ -104,6 +89,131 @@
   {
    "specId": "B2",
    "name": "heure de fin estimée",
+   "ok": true
+  },
+  {
+   "specId": "D1",
+   "name": "« Plus tard » en un clic (file et carte Maintenant), annulable",
+   "ok": true
+  },
+  {
+   "specId": "D2",
+   "name": "réactiver dans la liste ouverte, supprimer",
+   "ok": true
+  },
+  {
+   "specId": "E1",
+   "name": "historique : liste d'origine, estimé vs réel, total",
+   "ok": true
+  },
+  {
+   "specId": "E2",
+   "name": "rouvrir et vider (avec confirmation)",
+   "ok": true
+  },
+  {
+   "specId": "E3",
+   "name": "célébration quand une liste est terminée",
+   "ok": true
+  },
+  {
+   "specId": "A10",
+   "name": "glisser une tâche de la file sur « Maintenant » quand la liste tourne",
+   "ok": true
+  },
+  {
+   "specId": "A10",
+   "name": "glisser sur « Maintenant » sans minuteur : devient la prochaine",
+   "ok": true
+  },
+  {
+   "specId": "A11",
+   "name": "tout en haut = tâche en cours ; monter depuis la première carte aussi ; tout en bas",
+   "ok": true
+  },
+  {
+   "specId": "L6",
+   "name": "flèches ‹ › : liste précédente / suivante",
+   "ok": true
+  },
+  {
+   "specId": "E4",
+   "name": "afficher les terminées en bas de la liste et les remettre",
+   "ok": true
+  },
+  {
+   "specId": "A12",
+   "name": "ajouter une tâche en haut (bouton ⤒ ou Maj+Entrée)",
+   "ok": true
+  },
+  {
+   "specId": "A9",
+   "name": "terminer et supprimer en un clic sur la carte (supprimer annulable)",
+   "ok": true
+  },
+  {
+   "specId": "A9",
+   "name": "disposition : ⤒/⤓ en colonne à gauche, actions libellées en bas à droite",
+   "ok": true
+  },
+  {
+   "specId": "A5",
+   "name": "sélecteur d'emoji complet : catégories, recherche, récents",
+   "ok": true
+  },
+  {
+   "specId": "A5",
+   "name": "toucher l'emoji d'une carte (sans glisser) ou de la carte « Maintenant » ouvre le sélecteur",
+   "ok": true
+  },
+  {
+   "specId": "A4",
+   "name": "emoji trouvé dans la base complète à l'ajout, et qui suit le titre",
+   "ok": true
+  },
+  {
+   "specId": "A3",
+   "name": "durée prévue au format minuteur (heures dès 60 min) sur la carte et dans la fiche",
+   "ok": true
+  },
+  {
+   "specId": "A6",
+   "name": "glisser : la carte tenue suit le doigt en transparence, les autres s'animent",
+   "ok": true
+  },
+  {
+   "specId": "A13",
+   "name": "insérer des tâches après une carte",
+   "ok": true
+  },
+  {
+   "specId": "A8",
+   "name": "supprimer la tâche en cours en un clic (annulable)",
+   "ok": true
+  },
+  {
+   "specId": "A10",
+   "name": "glisser sur le champ d'ajout (au-dessus de la file) en fait aussi la tâche en cours",
+   "ok": true
+  },
+  {
+   "specId": "A14",
+   "name": "notes : visibles (carte, « Maintenant », vue maximisée), liens cliquables, modifiables",
+   "ok": true
+  },
+  {
+   "specId": "A15",
+   "name": "heure prévue : « ⏰ HH:MM » sur la carte et la carte « Maintenant », modifiable",
+   "ok": true
+  },
+  {
+   "specId": "A15",
+   "name": "heure prévue = rendez-vous : les tâches d'avant se resserrent pour qu'il commence à l'heure",
+   "ok": true
+  },
+  {
+   "specId": "L2",
+   "name": "fenêtre des listes accessible",
    "ok": true
   },
   {
@@ -149,31 +259,6 @@
   {
    "specId": "C8",
    "name": "titre de l'onglet avec deux listes",
-   "ok": true
-  },
-  {
-   "specId": "D1",
-   "name": "« Plus tard » en un clic (file et carte Maintenant), annulable",
-   "ok": true
-  },
-  {
-   "specId": "D2",
-   "name": "réactiver dans la liste ouverte, supprimer",
-   "ok": true
-  },
-  {
-   "specId": "E1",
-   "name": "historique : liste d'origine, estimé vs réel, total",
-   "ok": true
-  },
-  {
-   "specId": "E2",
-   "name": "rouvrir et vider (avec confirmation)",
-   "ok": true
-  },
-  {
-   "specId": "E3",
-   "name": "célébration quand une liste est terminée",
    "ok": true
   },
   {
@@ -237,11 +322,6 @@
    "ok": true
   },
   {
-   "specId": "H1",
-   "name": "réglages : enchaînement, durée par défaut, thème",
-   "ok": true
-  },
-  {
    "specId": "I1",
    "name": "raccourcis N, Espace, Échap, [ ]",
    "ok": true
@@ -257,63 +337,8 @@
    "ok": true
   },
   {
-   "specId": "A10",
-   "name": "glisser une tâche de la file sur « Maintenant » quand la liste tourne",
-   "ok": true
-  },
-  {
-   "specId": "A10",
-   "name": "glisser sur « Maintenant » sans minuteur : devient la prochaine",
-   "ok": true
-  },
-  {
-   "specId": "A11",
-   "name": "tout en haut = tâche en cours ; monter depuis la première carte aussi ; tout en bas",
-   "ok": true
-  },
-  {
-   "specId": "U4",
-   "name": "heure estimée sur chaque tâche",
-   "ok": true
-  },
-  {
-   "specId": "L6",
-   "name": "flèches ‹ › : liste précédente / suivante",
-   "ok": true
-  },
-  {
-   "specId": "E4",
-   "name": "afficher les terminées en bas de la liste et les remettre",
-   "ok": true
-  },
-  {
-   "specId": "A12",
-   "name": "ajouter une tâche en haut (bouton ⤒ ou Maj+Entrée)",
-   "ok": true
-  },
-  {
-   "specId": "U4",
-   "name": "créneau posé sur le bord de la carte, en gras",
-   "ok": true
-  },
-  {
-   "specId": "U3",
-   "name": "temps restant de la liste en grand",
-   "ok": true
-  },
-  {
-   "specId": "A9",
-   "name": "terminer et supprimer en un clic sur la carte (supprimer annulable)",
-   "ok": true
-  },
-  {
    "specId": "C10",
    "name": "styles d'horloge : anneau, camembert, chiffres",
-   "ok": true
-  },
-  {
-   "specId": "H2",
-   "name": "changer la couleur d'accentuation (mémorisée)",
    "ok": true
   },
   {
@@ -327,23 +352,8 @@
    "ok": true
   },
   {
-   "specId": "U5",
-   "name": "mobile : cibles ≥ 40 px, champs ≥ 16 px, pas de défilement horizontal",
-   "ok": true
-  },
-  {
    "specId": "C10",
    "name": "horloges en grand : camembert du focus et miniature de la carte",
-   "ok": true
-  },
-  {
-   "specId": "H2",
-   "name": "toute l'interface suit la couleur choisie (plus rien de vert)",
-   "ok": true
-  },
-  {
-   "specId": "H3",
-   "name": "choisir un son le fait entendre ; la fin du temps utilise ce son",
    "ok": true
   },
   {
@@ -357,23 +367,8 @@
    "ok": true
   },
   {
-   "specId": "H3",
-   "name": "sons : registre médium-aigu, non répétitifs, volume homogène",
-   "ok": true
-  },
-  {
-   "specId": "A9",
-   "name": "disposition : ⤒/⤓ en colonne à gauche, actions libellées en bas à droite",
-   "ok": true
-  },
-  {
    "specId": "C3",
    "name": "toucher l'horloge par erreur ne fait rien perdre ; secondes acceptées",
-   "ok": true
-  },
-  {
-   "specId": "H3",
-   "name": "sons sobres : 2 notes max, ≤ 3 kHz, centrés (gauche = droite)",
    "ok": true
   },
   {
@@ -382,93 +377,13 @@
    "ok": true
   },
   {
-   "specId": "S1",
-   "name": "connexion : erreur en français, création de compte, déconnexion",
-   "ok": true
-  },
-  {
-   "specId": "S1",
-   "name": "continuer sans compte : l'appli marche en local",
-   "ok": true
-  },
-  {
-   "specId": "S2",
-   "name": "synchronisation Firestore : données du compte chargées puis mises à jour",
-   "ok": true
-  },
-  {
-   "specId": "S3",
-   "name": "installable : manifeste, icônes et service worker",
-   "ok": true
-  },
-  {
-   "specId": "N1",
-   "name": "appli Android : alarme programmée à la fin de la tâche, annulée en pause",
-   "ok": true
-  },
-  {
-   "specId": "A5",
-   "name": "sélecteur d'emoji complet : catégories, recherche, récents",
-   "ok": true
-  },
-  {
-   "specId": "S1",
-   "name": "sans configuration : section Compte visible, configuration collée dans l'appli",
-   "ok": true
-  },
-  {
-   "specId": "S1",
-   "name": "l'état de la synchro (dans les réglages) ouvre la connexion",
-   "ok": true
-  },
-  {
-   "specId": "A5",
-   "name": "toucher l'emoji d'une carte (sans glisser) ou de la carte « Maintenant » ouvre le sélecteur",
-   "ok": true
-  },
-  {
    "specId": "C12",
    "name": "bouton ↺ : remettre le temps de la tâche à zéro (annulable)",
    "ok": true
   },
   {
-   "specId": "U1",
-   "name": "carte compacte : le champ d'ajout et la file restent visibles sur téléphone",
-   "ok": true
-  },
-  {
-   "specId": "U6",
-   "name": "pas de textes d'aide permanents",
-   "ok": true
-  },
-  {
-   "specId": "U8",
-   "name": "responsive 320 → 600 px : rien ne déborde",
-   "ok": true
-  },
-  {
-   "specId": "U7",
-   "name": "accessibilité : aucune violation axe-core (clair et sombre)",
-   "ok": true
-  },
-  {
    "specId": "C7",
    "name": "vue maximisée : glisser vers la gauche termine la tâche (annulable)",
-   "ok": true
-  },
-  {
-   "specId": "T3",
-   "name": "jalon « Fin voulue » : poser, raccourcir, déplacer, retirer",
-   "ok": true
-  },
-  {
-   "specId": "T3",
-   "name": "fiche Modifier : « Finir cette tâche avant »",
-   "ok": true
-  },
-  {
-   "specId": "T4",
-   "name": "le temps ajusté décompte, ±5 et la saisie font s'adapter les autres",
    "ok": true
   },
   {
@@ -478,7 +393,7 @@
   },
   {
    "specId": "I1",
-   "name": "raccourcis T, L, S, E, F, +, −, H, 1-5",
+   "name": "raccourcis T, L, S, E, F, +, −, H, 1-6",
    "ok": true
   },
   {
@@ -487,33 +402,8 @@
    "ok": true
   },
   {
-   "specId": "A4",
-   "name": "emoji trouvé dans la base complète à l'ajout, et qui suit le titre",
-   "ok": true
-  },
-  {
    "specId": "F2",
    "name": "routine : toucher l'emoji d'une étape ouvre le sélecteur ; l'emoji automatique suit le titre",
-   "ok": true
-  },
-  {
-   "specId": "U9",
-   "name": "vue maximisée : les 4 boutons tiennent dans l'écran (« Reprendre »)",
-   "ok": true
-  },
-  {
-   "specId": "A3",
-   "name": "durée prévue au format minuteur (heures dès 60 min) sur la carte et dans la fiche",
-   "ok": true
-  },
-  {
-   "specId": "A6",
-   "name": "glisser : la carte tenue suit le doigt en transparence, les autres s'animent",
-   "ok": true
-  },
-  {
-   "specId": "A13",
-   "name": "insérer des tâches après une carte",
    "ok": true
   },
   {
@@ -547,36 +437,6 @@
    "ok": true
   },
   {
-   "specId": "N2",
-   "name": "Android : alarmes seulement pour les tâches démarrées sur ce téléphone",
-   "ok": true
-  },
-  {
-   "specId": "N3",
-   "name": "Android : notification « minuteur en cours » avec Pause et Terminer",
-   "ok": true
-  },
-  {
-   "specId": "U10",
-   "name": "pas de bandeau en haut ; champ d'ajout sous la carte « Maintenant »",
-   "ok": true
-  },
-  {
-   "specId": "A8",
-   "name": "supprimer la tâche en cours en un clic (annulable)",
-   "ok": true
-  },
-  {
-   "specId": "A10",
-   "name": "glisser sur le champ d'ajout (au-dessus de la file) en fait aussi la tâche en cours",
-   "ok": true
-  },
-  {
-   "specId": "T3",
-   "name": "descendre une tâche au-dessus d'un jalon : elle reste au-dessus",
-   "ok": true
-  },
-  {
    "specId": "C7",
    "name": "vue maximisée : glisser vers le haut supprime la tâche (annulable)",
    "ok": true
@@ -592,33 +452,113 @@
    "ok": true
   },
   {
-   "specId": "A14",
-   "name": "notes : visibles (carte, « Maintenant », vue maximisée), liens cliquables, modifiables",
-   "ok": true
-  },
-  {
-   "specId": "A15",
-   "name": "heure prévue : « ⏰ HH:MM » sur la carte et la carte « Maintenant », modifiable",
-   "ok": true
-  },
-  {
-   "specId": "A15",
-   "name": "heure prévue = rendez-vous : les tâches d'avant se resserrent pour qu'il commence à l'heure",
-   "ok": true
-  },
-  {
    "specId": "G6",
    "name": "modifier une liste dans l'appli note l'heure de modification ; démarrer le minuteur non",
    "ok": true
   },
   {
-   "specId": "T3",
-   "name": "au doigt : toucher un jalon ouvre sa fiche (qui reste ouverte), Retirer le supprime",
+   "specId": "I3",
+   "name": "connexion : modale, focus dedans, raccourcis coupés, Échap ferme, vrai formulaire",
    "ok": true
   },
   {
-   "specId": "T3",
-   "name": "retirer une fin voulue d'un geste : × sur le jalon, × dans la fiche (annulables)",
+   "specId": "I3",
+   "name": "raccourcis coupés derrière la connexion : aucune tâche terminée",
+   "ok": true
+  },
+  {
+   "specId": "I3",
+   "name": "toutes les fenêtres sont des <dialog> nommés ; focus rendu, clic à côté, glisser depuis un champ",
+   "ok": true
+  },
+  {
+   "specId": "I3",
+   "name": "Échap pendant une confirmation : rien n'est supprimé, et la suivante marche",
+   "ok": true
+  },
+  {
+   "specId": "I4",
+   "name": "monter / descendre au clavier : le focus suit la tâche ; à la souris, Espace reste le minuteur",
+   "ok": true
+  },
+  {
+   "specId": "I4",
+   "name": "le bandeau « Annuler » attend tant que le focus est dedans",
+   "ok": true
+  },
+  {
+   "specId": "H1",
+   "name": "réglages : enchaînement, durée par défaut, thème",
+   "ok": true
+  },
+  {
+   "specId": "H2",
+   "name": "changer la couleur d'accentuation (mémorisée)",
+   "ok": true
+  },
+  {
+   "specId": "H2",
+   "name": "toute l'interface suit la couleur choisie (plus rien de vert)",
+   "ok": true
+  },
+  {
+   "specId": "H3",
+   "name": "choisir un son le fait entendre ; la fin du temps utilise ce son",
+   "ok": true
+  },
+  {
+   "specId": "H3",
+   "name": "sons : registre médium-aigu, non répétitifs, volume homogène",
+   "ok": true
+  },
+  {
+   "specId": "H3",
+   "name": "sons sobres : 2 notes max, ≤ 3 kHz, centrés (gauche = droite)",
+   "ok": true
+  },
+  {
+   "specId": "S1",
+   "name": "connexion : erreur en français, création de compte, déconnexion",
+   "ok": true
+  },
+  {
+   "specId": "S1",
+   "name": "continuer sans compte : l'appli marche en local",
+   "ok": true
+  },
+  {
+   "specId": "S2",
+   "name": "synchronisation Firestore : données du compte chargées puis mises à jour",
+   "ok": true
+  },
+  {
+   "specId": "S3",
+   "name": "installable : manifeste, icônes et service worker",
+   "ok": true
+  },
+  {
+   "specId": "N1",
+   "name": "appli Android : alarme programmée à la fin de la tâche, annulée en pause",
+   "ok": true
+  },
+  {
+   "specId": "S1",
+   "name": "sans configuration : section Compte visible, configuration collée dans l'appli",
+   "ok": true
+  },
+  {
+   "specId": "S1",
+   "name": "l'état de la synchro (dans les réglages) ouvre la connexion",
+   "ok": true
+  },
+  {
+   "specId": "N2",
+   "name": "Android : alarmes seulement pour les tâches démarrées sur ce téléphone",
+   "ok": true
+  },
+  {
+   "specId": "N3",
+   "name": "Android : notification « minuteur en cours » avec Pause et Terminer",
    "ok": true
   },
   {
@@ -647,8 +587,148 @@
    "ok": true
   },
   {
-   "specId": "H7",
-   "name": "style Jeu : icônes dessinées à la place des emojis, partout, et lisible en clair comme en sombre",
+   "specId": "H4",
+   "name": "style Jeu retiré : absent des réglages, un appareil qui l'utilisait s'ouvre en Moderne avec ses emojis",
+   "ok": true
+  },
+  {
+   "specId": "P1",
+   "name": "semaine : sept jours, aujourd'hui en avant avec l'heure, semaines précédente et suivante",
+   "ok": true
+  },
+  {
+   "specId": "P2",
+   "name": "jour : horaires et précisions, ouvert depuis l'en-tête d'un jour, choix gardé",
+   "ok": true
+  },
+  {
+   "specId": "P3",
+   "name": "planning refait par Claude pendant que l'appli est ouverte : affiché aussitôt",
+   "ok": true
+  },
+  {
+   "specId": "P1",
+   "name": "planning : rien ne déborde de 320 à 1280 px, accessible dans tous les styles",
+   "ok": true
+  },
+  {
+   "specId": "S4",
+   "name": "réseau qui ne répond pas : l'appli s'ouvre avec la copie de l'appareil",
+   "ok": true
+  },
+  {
+   "specId": "S4",
+   "name": "erreur 500 du serveur : jamais affichée ni gardée, même hors ligne ensuite",
+   "ok": true
+  },
+  {
+   "specId": "S5",
+   "name": "polices dans l'appli : aucun appel à un autre site, disponibles dans les trois styles",
+   "ok": true
+  },
+  {
+   "specId": "N5",
+   "name": "Retour (Android) : ferme la fenêtre, puis la vue maximisée, sinon laisse sortir",
+   "ok": true
+  },
+  {
+   "specId": "H8",
+   "name": "thème, style et couleurs appliqués avant le premier affichage",
+   "ok": true
+  },
+  {
+   "specId": "U1",
+   "name": "carte « Maintenant » : prochaine tâche, puis tâche en cours",
+   "ok": true
+  },
+  {
+   "specId": "U2",
+   "name": "file « À suivre » sans numéro",
+   "ok": true
+  },
+  {
+   "specId": "U3",
+   "name": "récapitulatif compact avec barre de progression",
+   "ok": true
+  },
+  {
+   "specId": "U4",
+   "name": "heure estimée sur chaque tâche",
+   "ok": true
+  },
+  {
+   "specId": "U4",
+   "name": "créneau posé sur le bord de la carte, en gras",
+   "ok": true
+  },
+  {
+   "specId": "U3",
+   "name": "temps restant de la liste en grand",
+   "ok": true
+  },
+  {
+   "specId": "U5",
+   "name": "mobile : cibles ≥ 40 px, champs ≥ 16 px, pas de défilement horizontal",
+   "ok": true
+  },
+  {
+   "specId": "U1",
+   "name": "carte compacte : le champ d'ajout et la file restent visibles sur téléphone",
+   "ok": true
+  },
+  {
+   "specId": "U6",
+   "name": "pas de textes d'aide permanents",
+   "ok": true
+  },
+  {
+   "specId": "U8",
+   "name": "responsive 320 → 600 px : rien ne déborde",
+   "ok": true
+  },
+  {
+   "specId": "U7",
+   "name": "accessibilité : aucune violation axe-core (clair et sombre)",
+   "ok": true
+  },
+  {
+   "specId": "T3",
+   "name": "jalon « Fin voulue » : poser, raccourcir, déplacer, retirer",
+   "ok": true
+  },
+  {
+   "specId": "T3",
+   "name": "fiche Modifier : « Finir cette tâche avant »",
+   "ok": true
+  },
+  {
+   "specId": "T4",
+   "name": "le temps ajusté décompte, ±5 et la saisie font s'adapter les autres",
+   "ok": true
+  },
+  {
+   "specId": "U9",
+   "name": "vue maximisée : les 4 boutons tiennent dans l'écran (« Reprendre »)",
+   "ok": true
+  },
+  {
+   "specId": "U10",
+   "name": "pas de bandeau en haut ; champ d'ajout sous la carte « Maintenant »",
+   "ok": true
+  },
+  {
+   "specId": "T3",
+   "name": "descendre une tâche au-dessus d'un jalon : elle reste au-dessus",
+   "ok": true
+  },
+  {
+   "specId": "T3",
+   "name": "au doigt : toucher un jalon ouvre sa fiche (qui reste ouverte), Retirer le supprime",
+   "ok": true
+  },
+  {
+   "specId": "T3",
+   "name": "retirer une fin voulue d'un geste : × sur le jalon, × dans la fiche (annulables)",
    "ok": true
   }
  ]
