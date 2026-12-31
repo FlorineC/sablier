@@ -9,6 +9,7 @@ import { handleRpc, handleMcpHttp, TOOLS as ALL_TOOLS } from "../src/mcp.ts";
 import { runDayTool } from "../src/days.ts";
 import { handleKobo, koboView } from "../src/kobo.ts";
 import { FirebaseError } from "../src/firebase.ts";
+import { loginPage } from "../src/page.ts";
 
 C.registerEmojiData(JSON.parse(fs.readFileSync(new URL("../../docs/vendor/emoji-fr.json", import.meta.url), "utf8")));
 const tests = [];
@@ -672,6 +673,109 @@ test("liseuse : réponse avant la fin de l'écriture (waitUntil), sans écraser 
   assert.deepEqual([none.changed, pending.length], [false, n]);
 });
 
+// Firestore lent (~3 s avec un gros document) : l'écriture n'est faite que quand le test le dit.
+async function koboSlow(tasks, now = () => NOW) {
+  let s = C.createState();
+  for (const t of tasks) s = C.addTask(s, "main", { title: t, minutes: 10 });
+  s = C.startTask(s, "main", null, NOW);
+  const k = await koboPaired(s);
+  const waiting = [], background = [];
+  let sleeps = 0;
+  const flush = async () => { while (waiting.length) await waiting.shift()(); };
+  const slow = {
+    read: () => k.store.read(),
+    update: (fn) => new Promise((resolve, reject) => waiting.push(() => k.store.update(fn).then(resolve, reject))),
+  };
+  const deps = {
+    kv: k.kv, tz: TZ, now, signIn: async () => ({}), storeFor: () => slow, waitUntil: (p) => background.push(p),
+    sleep: async () => { if (++sleeps % 2 === 0) await flush(); }, // l'écriture arrive pendant l'attente
+  };
+  const call = (path, body) => handleKobo(new Request("https://c.example" + path, { method: body ? "POST" : "GET", headers: { Authorization: "Bearer " + k.key, "Content-Type": "application/json" }, body: body && JSON.stringify(body) }), deps).then((r) => r.json());
+  return {
+    k, deps, flush, waiting,
+    sleeps: () => sleeps,
+    act: (action, extra = {}) => call("/kobo/api/action", { action, list_id: "main", ...extra }),
+    state: (apres) => call("/kobo/api/etat" + (apres ? "?apres=" + encodeURIComponent(apres) : "")),
+    done: () => C.normalizeState(k.store.doc).done.map((d) => d.title).reverse(),
+  };
+}
+const shown = (v) => v.lists[0].active && v.lists[0].active.title;
+
+test("liseuse : une tâche terminée ne revient pas en haut quand l'écriture précédente n'est pas encore faite", async () => {
+  const x = await koboSlow(["A", "B", "C", "D"]);
+  let v = await x.act("terminer", { task_id: x.k.store.doc.lists[0].tasks[0].id });
+  assert.equal(shown(v), "B");
+  assert.ok(v.version, "la réponse dit quelle version attendre");
+  // la suite arrive avant la fin de l'écriture : le connecteur l'attend au lieu de répondre avec l'ancien état
+  v = await x.act("terminer", { task_id: v.lists[0].active.id, apres: v.version });
+  assert.equal(shown(v), "C", "B est terminée : elle ne se réaffiche pas");
+  v = await x.state(v.version); // actualiser juste après : pareil
+  assert.equal(shown(v), "C");
+  await x.flush();
+  assert.deepEqual(x.done(), ["A", "B"], "ni plus, ni moins");
+});
+
+test("liseuse : rien à attendre, pas d'attente ; une modification faite ailleurs ensuite n'y change rien", async () => {
+  const x = await koboSlow(["A", "B"]);
+  const v = await x.act("terminer");
+  await x.flush();
+  x.k.store.doc = C.commitStamp(state(x.k.store), C.addTask(state(x.k.store), "main", { title: "Téléphone" }), NOW + 5, "tel");
+  assert.equal(shown(await x.state(v.version)), "B");
+  assert.equal(x.sleeps(), 0);
+});
+
+test("liseuse : une version venue d'ailleurs ne passe pas pour notre écriture", async () => {
+  const x = await koboSlow(["A", "B"]);
+  const v = await x.act("terminer");
+  x.k.store.doc = C.commitStamp(state(x.k.store), C.addTask(state(x.k.store), "main", { title: "Téléphone" }), NOW + 60000, "tel");
+  assert.equal(shown(await x.state(v.version)), "B");
+  assert.ok(x.sleeps() > 0);
+});
+
+test("liseuse : une action vise la tâche affichée, jamais celle qui a pris sa place", async () => {
+  const x = await koboSlow(["A", "B", "C"]);
+  const a = x.k.store.doc.lists[0].tasks[0].id;
+  // terminée sur le téléphone entre-temps
+  x.k.store.doc = C.commitStamp(state(x.k.store), C.completeTask(state(x.k.store), "main", NOW), NOW, "tel");
+  for (const action of ["terminer", "passer", "basculer"]) {
+    const v = await x.act(action, { task_id: a });
+    assert.deepEqual([v.changed, shown(v), v.lists[0].running], [false, "B", true], action);
+  }
+  await x.flush();
+  assert.deepEqual(x.done(), ["A"]);
+});
+
+test("liseuse : un seul « Terminer », retour sur l'écran, puis nouvel appui bien plus tard : la tâche suivante n'est pas touchée", async () => {
+  const x = await koboSlow(["A", "B", "C"]);
+  const a = x.k.store.doc.lists[0].tasks[0].id;
+  const v = await x.act("terminer", { task_id: a });
+  // retour sur l'écran avant la fin de l'écriture, sans savoir quoi attendre (KOReader relancé) : A est encore là…
+  assert.equal(shown(await x.state()), "A");
+  await x.flush();
+  // … et l'écran reste ainsi jusqu'à l'actualisation : valider A ne termine pas B
+  assert.equal(shown(await x.act("terminer", { task_id: a })), "B");
+  assert.deepEqual(x.done(), ["A"]);
+  assert.equal(shown(await x.state(v.version)), "B", "avec la version à attendre, B tout de suite");
+});
+
+test("liseuse : ancien plugin (sans task_id), deux « Terminer » sur le même état : une seule tâche terminée", async () => {
+  const x = await koboSlow(["A", "B", "C"]);
+  await x.act("terminer");
+  await x.act("terminer"); // calculé sur l'état d'avant : c'est encore A
+  await x.flush();
+  assert.deepEqual(x.done(), ["A"]);
+});
+
+test("liseuse : écriture perdue : on n'attend pas sans fin, et la liseuse est prévenue", async () => {
+  const x = await koboSlow(["A", "B"]);
+  const v = await x.act("terminer");
+  x.waiting.length = 0; // jamais écrite
+  const again = await x.state(v.version);
+  assert.deepEqual([shown(again), again.lost], ["A", true]);
+  assert.ok(x.sleeps() < 30);
+  assert.equal((await x.state()).lost, undefined);
+});
+
 test("liseuse : vue d'une liste en retard sous une heure limite, file limitée à 8 tâches", () => {
   let s = C.createState();
   for (let i = 0; i < 12; i++) s = C.addTask(s, "main", { title: "T" + i, minutes: 10 });
@@ -738,6 +842,13 @@ test("semaine 2 — blocs refusés avec une explication, rien n'est écrit", asy
   await bad([{ date: TODAY, blocks: [B("10:00", "11:00", "A", "travail")] }], /kind/);
   await bad([{ date: TODAY, blocks: [B("10:00", "11:00", "A", "work"), B("10:30", "12:00", "B", "work")] }], /chevauche/);
   assert.equal(st.writes, 0);
+});
+
+// Entrée déclenche le premier bouton d'envoi du formulaire, dans l'ordre du HTML (30 déc. : c'était « Refuser »).
+test("page de connexion — la touche Entrée autorise, elle ne refuse pas", () => {
+  const html = loginPage({ details: { clientName: "Claude", redirectHost: "claude.ai", redirectIsLoopback: false }, handle: "h" });
+  const decisions = [...html.matchAll(/<button[^>]*name="decision"[^>]*value="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(decisions, ["approve", "deny"]);
 });
 
 let failed = 0;

@@ -10,7 +10,9 @@ h1{font-size:20px;margin:0 0 6px}p{margin:8px 0;color:var(--muted)}strong{color:
 label{display:block;font-weight:700;font-size:14px;margin:14px 0 6px}
 input{width:100%;min-height:48px;border:1px solid var(--border);border-radius:12px;padding:0 12px;font-size:16px;background:transparent;color:inherit}
 input:focus{outline:3px solid var(--accent);outline-offset:1px}
-.row{display:flex;gap:10px;margin-top:18px}button{flex:1;min-height:48px;border-radius:999px;border:0;font-weight:800;font-size:15px;cursor:pointer}
+.row{display:flex;gap:10px;margin-top:18px}
+/* « Autoriser » est le premier dans le HTML, car Entrée déclenche le premier bouton ; il reste affiché à droite. */
+.choice{flex-direction:row-reverse}button{flex:1;min-height:48px;border-radius:999px;border:0;font-weight:800;font-size:15px;cursor:pointer}
 .ok{background:var(--accent);color:#fff}.no{background:transparent;border:1px solid var(--border);color:var(--ink)}
 .err{color:var(--danger);font-weight:700}.warn{color:var(--danger)}ul{margin:6px 0 0;padding-left:20px;color:var(--muted)}`;
 
@@ -40,7 +42,7 @@ ${details.redirectIsLoopback ? '<p class="warn"><strong>Cet accès part vers une
 <label for="password">Mot de passe</label>
 <input id="password" name="password" type="password" autocomplete="current-password" required>
 ${error ? `<p class="err" role="alert">${escape(error)}</p>` : ""}
-<div class="row"><button class="no" name="decision" value="deny" formnovalidate>Refuser</button><button class="ok" name="decision" value="approve">Autoriser</button></div>
+<div class="row choice"><button class="ok" name="decision" value="approve">Autoriser</button><button class="no" name="decision" value="deny" formnovalidate>Refuser</button></div>
 </form>
 <p style="font-size:13px">Ton mot de passe sert seulement à te connecter à Firebase ; il n'est pas conservé.</p>
 </main></body></html>`;

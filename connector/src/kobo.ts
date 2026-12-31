@@ -12,6 +12,12 @@
  * Ensuite : GET /kobo/api/etat (les listes, prêtes à afficher) et POST /kobo/api/action
  * (basculer, terminer, passer, ajouter, ouvrir), avec l'en-tête « Authorization: Bearer <clé> ».
  * Les modifications passent par la même règle que l'appli (finalizeChange).
+ *
+ * La réponse part avant la fin de l'écriture (~3 s) : sans précaution, l'échange suivant relirait l'ancien
+ * état et la tâche tout juste terminée reviendrait en haut. D'où deux règles :
+ *   - une action répond avec sa « version » ; la liseuse la renvoie (`apres`) à l'échange suivant, et le
+ *     connecteur attend que cette écriture soit faite avant de lire ;
+ *   - une action vise la tâche affichée (`task_id`), jamais celle qui aurait pris sa place depuis.
  */
 import * as C from "../../src/domain/index.ts";
 import type { AppState, TaskList } from "../../src/domain/index.ts";
@@ -24,6 +30,9 @@ import { dateAt, fmtTime, todayAt } from "./time.ts";
 const WRITER = "kobo";
 const CODE_TTL_SEC = 600;
 const QUEUE_MAX = 8;
+// Attente de l'écriture précédente : ~8 s en tout avec les lectures, sous le délai de la liseuse (10 s).
+const WRITE_POLL_MS = 500;
+const WRITE_POLLS = 5;
 
 /** Le minimum de Cloudflare KV dont on a besoin. */
 export interface Kv {
@@ -40,6 +49,8 @@ export interface KoboDeps {
   tz: string;
   /** Laisse une écriture se terminer après la réponse (Workers : ctx.waitUntil). Absent : on attend. */
   waitUntil?(work: Promise<unknown>): void;
+  /** Pause entre deux lectures (remplacée dans les tests). */
+  sleep?(ms: number): Promise<void>;
 }
 
 interface Pairing {
@@ -142,14 +153,28 @@ export function koboView(state: AppState, now: number, tz: string): KoboView {
 const ACTIONS = ["basculer", "terminer", "passer", "ajouter", "ouvrir"] as const;
 type Action = (typeof ACTIONS)[number];
 
-function applyAction(s: AppState, action: Action, list: TaskList, body: Record<string, unknown>, now: number): AppState {
+/** `taskId` : la tâche affichée sur la liseuse. Si elle n'est plus là (ou plus en tête), l'action ne fait rien. */
+function applyAction(s: AppState, action: Action, list: TaskList, taskId: string | undefined, body: Record<string, unknown>, now: number): AppState {
+  const isHead = !!taskId && C.headTask(list)?.id === taskId;
   switch (action) {
-    case "basculer": return list.tasks.length ? C.toggleTimer(s, list.id, now) : s;
-    case "terminer": return list.active ? C.completeTask(s, list.id, now) : s;
-    case "passer": return list.tasks.length > 1 ? C.skipTask(s, list.id, now) : s;
+    case "basculer": return isHead ? C.toggleTimer(s, list.id, now) : s;
+    case "terminer": return taskId ? C.completeTask(s, list.id, now, taskId) : s;
+    case "passer": return isHead && list.tasks.length > 1 ? C.skipTask(s, list.id, now) : s;
     case "ajouter": return C.addTask(s, list.id, { title: String(body.title ?? "") }); // « Linge 20m » : durée comprise
     case "ouvrir": return C.setCurrentList(s, list.id);
   }
+}
+
+/**
+ * L'écriture de la liseuse datée `stamp` est-elle dans ce document ? Recalculée sur un état plus récent,
+ * elle peut porter une date un peu plus tardive ; une version d'un autre appareil ne compte pas.
+ */
+function hasOurWrite(raw: AppState | null, stamp: number): boolean {
+  if (!raw) return false;
+  return [C.versionId(raw), ...(raw.history || [])].some((id) => {
+    const cut = id.indexOf(":");
+    return id.slice(cut + 1) === WRITER && Number(id.slice(0, cut)) >= stamp;
+  });
 }
 
 // ---------------------------------------------------------------- page d'appairage
@@ -233,28 +258,41 @@ export async function handleKobo(request: Request, deps: KoboDeps): Promise<Resp
   }
 
   const store = deps.storeFor(account);
-  const load = async () => {
-    const raw = await store.read();
-    return raw ? C.normalizeState(raw) : C.createState();
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  // Lit le document, une fois l'écriture précédente de la liseuse arrivée (`apres`). `lost` : jamais arrivée.
+  const after = Number(url.searchParams.get("apres") ?? body.apres) || 0;
+  const readFresh = async () => {
+    let raw = await store.read();
+    for (let i = 0; after && !hasOurWrite(raw, after) && i < WRITE_POLLS; i++) {
+      await sleep(WRITE_POLL_MS);
+      raw = await store.read();
+    }
+    return { raw, lost: after && !hasOurWrite(raw, after) ? { lost: true } : {} };
   };
+  const parse = (raw: unknown) => (raw ? C.normalizeState(raw) : C.createState());
   try {
     if (path === "/kobo/api/etat" && request.method === "GET") {
-      const view = koboView(await load(), deps.now(), deps.tz);
-      return json({ ...view, server_ms: Date.now() - started });
+      const { raw, lost } = await readFresh();
+      return json({ ...koboView(parse(raw), deps.now(), deps.tz), ...lost, server_ms: Date.now() - started });
     }
     if (path === "/kobo/api/action" && request.method === "POST") {
       const action = String(body.action ?? "") as Action;
       if (!ACTIONS.includes(action)) return fail(400, "action_inconnue", `Action inconnue : ${action}.`);
+      const { raw: before, lost } = await readFresh();
       const now = deps.now(), tz = deps.tz;
       let missing = false;
+      // Fixée une fois pour toutes : l'écriture recalcule l'action, elle doit viser la même tâche. Un ancien
+      // plugin n'envoie pas `task_id` : c'est alors la tâche en cours au moment de la réponse.
+      let taskId = typeof body.task_id === "string" ? body.task_id : undefined;
       const change = (raw: unknown) => {
-        const cur = raw ? C.normalizeState(raw) : C.createState();
+        const cur = parse(raw);
         const list = C.getList(cur, String(body.list_id ?? "")) || C.currentList(cur);
         if (!list) {
           missing = true;
           return null;
         }
-        const next = applyAction(cur, action, list, body, now);
+        taskId ??= action === "terminer" ? list.active?.taskId : C.headTask(list)?.id;
+        const next = applyAction(cur, action, list, taskId, body, now);
         if (next === cur) return null;
         return finalizeChange(cur, next, { now, writer: WRITER, toLocalMs: (d, hhmm) => (d ? dateAt(d, hhmm, tz) : todayAt(now, hhmm, tz)) });
       };
@@ -262,17 +300,15 @@ export async function handleKobo(request: Request, deps: KoboDeps): Promise<Resp
         // Comme l'appli : on répond tout de suite avec le résultat calculé, l'écriture (la partie lente,
         // plusieurs secondes avec un gros document) se termine après la réponse. Elle relit et recalcule,
         // donc une modification faite ailleurs entre-temps n'est pas écrasée.
-        const before = await store.read();
-        const after = change(before);
+        const result = change(before);
         if (missing) return fail(404, "liste_introuvable", "Liste introuvable.");
-        if (!after) return json({ changed: false, ...koboView(before ? C.normalizeState(before) : C.createState(), now, tz), server_ms: Date.now() - started });
+        if (!result) return json({ changed: false, ...koboView(parse(before), now, tz), ...lost, server_ms: Date.now() - started });
         deps.waitUntil(store.update(change).catch((e) => console.warn("Sablier liseuse : écriture échouée", e instanceof Error ? e.message : e)));
-        return json({ changed: true, ...koboView(C.normalizeState(after), now, tz), server_ms: Date.now() - started });
+        return json({ changed: true, version: String(result.updatedAtMs), ...koboView(C.normalizeState(result), now, tz), ...lost, server_ms: Date.now() - started });
       }
       const r = await store.update(change);
       if (missing) return fail(404, "liste_introuvable", "Liste introuvable.");
-      const s = r.after ? C.normalizeState(r.after) : await load();
-      return json({ changed: r.changed, ...koboView(s, now, tz), server_ms: Date.now() - started });
+      return json({ changed: r.changed, ...koboView(parse(r.after), now, tz), ...lost, server_ms: Date.now() - started });
     }
   } catch (e) {
     if (e instanceof FirebaseError) return fail(e.code === "TOKEN" ? 401 : 502, String(e.code).toLowerCase(), e.message);

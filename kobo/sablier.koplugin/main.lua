@@ -32,6 +32,12 @@ local _ = require("gettext")
 
 local REFRESH_SEC = 60
 local PAIR_POLL_SEC = 3
+-- Un appui traité si vite après un échange a été fait PENDANT l'échange, sur l'écran d'avant.
+local STALE_TAP_MS = 700
+
+-- Écriture que le connecteur doit attendre avant de relire. Ici et non dans l'instance : KOReader crée une
+-- instance du plugin pour l'explorateur et une par livre ouvert, l'écran peut donc être rouvert par une autre.
+local awaited = nil
 
 local Sablier = WidgetContainer:extend{
     name = "sablier",
@@ -207,6 +213,14 @@ function Sablier:forget()
 end
 
 -- ------------------------------------------------------------------ écran principal
+-- La tâche affichée dans la carte « Maintenant » : c'est elle que visent les boutons.
+function Sablier:shownTaskId()
+    local l = self.view and self:openList(self.view)
+    if not l then return nil end
+    local t = tbl(l.active) or (tbl(l.queue) and tbl(l.queue[1]))
+    return t and str(t.id)
+end
+
 function Sablier:openList(view)
     local lists = tbl(view.lists) or {}
     for __, l in ipairs(lists) do
@@ -228,7 +242,7 @@ function Sablier:keepAwake(on)
 end
 
 function Sablier:closeMain()
-    UIManager:unschedule(self.auto_refresh)
+    if self.auto_refresh then UIManager:unschedule(self.auto_refresh) end
     self:keepAwake(false)
     if self.screen then
         UIManager:close(self.screen)
@@ -267,11 +281,15 @@ function Sablier:show(view)
         UIManager:show(self.screen)
     end
     self:keepAwake(true)
-    UIManager:unschedule(self.auto_refresh)
+    self:scheduleRefresh()
+end
+
+function Sablier:scheduleRefresh()
+    if self.auto_refresh then UIManager:unschedule(self.auto_refresh) end
     -- actualisation régulière : seulement si la Wi-Fi est là (pas de question toutes les minutes)
     self.auto_refresh = self.auto_refresh or function()
         if not self.screen then return end
-        if NetworkMgr:isOnline() then return self:refresh() end
+        if NetworkMgr:isOnline() then return self:refresh(true) end
         UIManager:scheduleIn(REFRESH_SEC, self.auto_refresh)
     end
     UIManager:scheduleIn(REFRESH_SEC, self.auto_refresh)
@@ -291,7 +309,7 @@ function Sablier:moreMenu()
     UIManager:show(menu)
 end
 
-function Sablier:handle(view, err, code)
+function Sablier:handle(view, err, code, quiet)
     if view then return self:show(view) end
     if code == 401 then
         self.key = nil
@@ -299,38 +317,56 @@ function Sablier:handle(view, err, code)
         self:closeMain()
         return self:pair()
     end
-    self:showError(err)
+    if self.screen then self:scheduleRefresh() end -- un échec passager n'arrête pas l'actualisation
+    if not quiet then self:showError(err) end
 end
 
 -- Chronomètre de chaque échange avec le connecteur : où passent les secondes sur la liseuse ?
 -- Écrit dans le journal de KOReader (crash.log) et affiché dans le menu « ··· ».
 local function seconds(fts) return (string.format("%.1f s", time.to_ms(fts) / 1000):gsub("%.", ",")) end
 
-function Sablier:exchange(name, method, path, body)
+function Sablier:exchange(name, method, path, body, quiet)
     local t0 = time.now()
     -- Wi-Fi coupée (veille, économie d'énergie) : KOReader la rallume avant (ou le propose).
     NetworkMgr:runWhenOnline(function()
         local online = time.since(t0)
         local t1 = time.now()
-        local view, err, code = self:request(method, path, body)
+        -- Le connecteur répond avant d'avoir fini d'écrire : on lui dit quelle écriture attendre avant de
+        -- relire, sinon la tâche tout juste terminée reviendrait en haut.
+        local url = path
+        if awaited then
+            if body then body.apres = awaited else url = path .. "?apres=" .. awaited end
+        end
+        local view, err, code = self:request(method, url, body)
+        if view then awaited = view.changed == true and str(view.version) or nil end
         local http = time.since(t1)
         local t2 = time.now()
-        self:handle(view, err, code)
+        self:handle(view, err, code, quiet)
+        if view and view.lost == true then
+            self:showError(_("L'action précédente n'a peut-être pas été enregistrée : vérifie la tâche affichée."))
+        end
         if view then UIManager:forceRePaint() end
         local server = view and num(view.server_ms)
         self.last_chrono = string.format("%s : %s en tout — Wi-Fi %s · échange %s%s · affichage %s",
             name, seconds(time.since(t0)), seconds(online), seconds(http),
             server and (" (dont connecteur " .. seconds(time.ms(server)) .. ")") or "", seconds(time.since(t2)))
         logger.info("Sablier chrono", self.last_chrono)
+        self.last_exchange = time.now()
     end)
 end
 
-function Sablier:refresh()
-    self:exchange("actualiser", "GET", "/kobo/api/etat")
+-- `quiet` : actualisation automatique, un échec ne s'affiche pas (sinon un message par minute).
+function Sablier:refresh(quiet)
+    self:exchange("actualiser", "GET", "/kobo/api/etat", nil, quiet)
 end
 
 function Sablier:act(action, extra)
     local body = { action = action, list_id = self.list_id }
+    if action ~= "ajouter" and action ~= "ouvrir" then
+        -- la liseuse ne répond pas pendant l'échange : un deuxième appui, gardé en attente, viserait la suivante
+        if self.last_exchange and time.to_ms(time.since(self.last_exchange)) < STALE_TAP_MS then return end
+        body.task_id = self:shownTaskId()
+    end
     for k, v in pairs(extra or {}) do body[k] = v end
     self:exchange(action, "POST", "/kobo/api/action", body)
 end

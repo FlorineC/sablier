@@ -2,7 +2,7 @@
 // panne, la copie gardée sur l'appareil.
 // La copie est prise d'un bloc à l'installation et n'est jamais modifiée ensuite : c'est toujours une version
 // complète. Elle change quand CACHE change (à augmenter à chaque version).
-const CACHE = "sablier-v34";
+const CACHE = "sablier-v36";
 const FONTS = ["manrope", "space-grotesk", "space-mono", "atkinson-hyperlegible"].flatMap((family) =>
   ["latin", "latin-ext", "extra"].flatMap((part) =>
     (family === "manrope" || family === "space-grotesk" ? [""] : ["-400", "-700"]).map((weight) => `fonts/${family}-${part}${weight}.woff2`)));

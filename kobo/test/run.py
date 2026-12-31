@@ -48,9 +48,9 @@ def handle(method, url, headers, body):
         return 200, json.dumps({"key": "cle-123"})
     if headers.get("Authorization") != "Bearer cle-123" or server["reject_key"]:
         return 401, json.dumps({"error": {"code": "cle_inconnue", "message": "Liseuse non connectée"}})
-    if path == "/kobo/api/etat": return 200, json.dumps(FIX[server["view"]])
+    if path.split("?")[0] == "/kobo/api/etat": return 200, json.dumps({**FIX[server["view"]], **({"lost": True} if server.get("lost") else {})})
     if path == "/kobo/api/action":
-        v = dict(FIX[server["view"]]); v["changed"] = True
+        v = dict(FIX[server["view"]]); v["changed"] = True; v["version"] = "1798700000123"
         return 200, json.dumps(v)
     if path == "/kobo/api/oublier": return 200, json.dumps({"ok": True})
     return 404, "{}"
@@ -93,6 +93,7 @@ package.preload["dispatcher"] = function() return { registerAction = function(_,
 package.preload["ui/elements/filemanager_menu_order"] = function() return { tools = { "read_timer", "calibre" } } end
 package.preload["ui/elements/reader_menu_order"] = function() return { tools = { "read_timer", "calibre" } } end
 clock = 0
+function later() clock = clock + 5000 end -- le temps de lire l'écran
 package.preload["ui/time"] = function() return {
   now = function() clock = clock + 250; return clock end,
   since = function(t) clock = clock + 250; return clock - t end,
@@ -181,13 +182,15 @@ check(screen.covers_fullscreen is not False, "plein écran")
 
 # actions de l'écran
 server["view"] = "running"
-screen.actions.basculer()
+G.later(); screen.actions.basculer()
 req = server["requests"][-1]
-check(req[1] == "/kobo/api/action" and req[2] == {"action": "basculer", "list_id": "main"}, "Démarrer : action « basculer » sur la liste ouverte")
+check(req[1] == "/kobo/api/action" and req[2] == {"action": "basculer", "list_id": "main", "task_id": FIX["idle"]["lists"][0]["queue"][0]["id"]}, "Démarrer : action « basculer » sur la liste ouverte et la tâche affichée")
 check(lua.eval("function(a, b) return a == b end")(G.last("Screen"), screen) and screen.list.active.title == "Mails", "l'écran est mis à jour, pas empilé")
-screen.actions.terminer()
+G.later(); screen.actions.terminer()
 check(server["requests"][-1][2]["action"] == "terminer", "Terminer")
-screen.actions.passer()
+check(server["requests"][-1][2]["task_id"] == FIX["running"]["lists"][0]["active"]["id"], "Terminer vise la tâche affichée")
+check(server["requests"][-1][2]["apres"] == "1798700000123", "l'écriture précédente est attendue avant l'action suivante")
+G.later(); screen.actions.passer()
 check(server["requests"][-1][2]["action"] == "passer", "Passer")
 
 # actualisation automatique : une seule programmée à la fois
@@ -195,7 +198,30 @@ n = len([x for x in G.scheduled.values()])
 check(n == 1, f"une seule actualisation programmée ({n})")
 before = len(server["requests"])
 G.runScheduled()
-check(len(server["requests"]) == before + 1 and server["requests"][-1][1] == "/kobo/api/etat", "actualisation toutes les minutes")
+check(len(server["requests"]) == before + 1 and server["requests"][-1][1] == "/kobo/api/etat?apres=1798700000123", "actualisation toutes les minutes, après l'écriture en attente")
+plugin.refresh(plugin)
+check(server["requests"][-1][1] == "/kobo/api/etat", "écriture arrivée : plus rien à attendre")
+server["down"] = True; G.later(); screen.actions.terminer(); server["down"] = False
+server["lost"] = True; plugin.refresh(plugin); server["lost"] = False
+check("pas été enregistrée" in G.last("InfoMessage").text, "écriture perdue : message")
+
+# appui resté en attente pendant l'échange (l'écran ne répond pas) : traité juste après, il viserait la tâche suivante
+n = lambda: len([r for r in server["requests"] if r[1] == "/kobo/api/action"])
+G.later(); before = n()
+screen.actions.terminer(); screen.actions.terminer()
+check(n() == before + 1, "appui doublé pendant l'échange : ignoré")
+G.later(); screen.actions.terminer()
+check(n() == before + 2, "appui suivant, une fois l'écran à jour : pris en compte")
+
+# réponse perdue : l'appui refait vise toujours la même tâche ; l'actualisation automatique continue
+G.later(); server["down"] = True; screen.actions.terminer(); server["down"] = False
+lost_id = server["requests"][-1][2]["task_id"]
+G.later(); screen.actions.terminer()
+check(server["requests"][-1][2]["task_id"] == lost_id, "réponse perdue : l'appui refait vise la même tâche")
+errors = len(list(G.shown.values()))
+server["down"] = True; G.runScheduled(); server["down"] = False
+check(len(list(G.shown.values())) == errors, "… sans message à chaque minute")
+check(len(list(G.scheduled.values())) == 1, "actualisation automatique en échec : réessayée une minute après")
 
 # veille : empêchée tant que l'écran est ouvert ; au réveil, actualisation
 PS = lua.eval('require("pluginshare")')
@@ -208,7 +234,7 @@ G.online = True
 G.scheduled = lua.table()
 plugin.onResume(plugin)
 G.runScheduled()
-check(server["requests"][-1][1] == "/kobo/api/etat", "au réveil : écran actualisé")
+check(server["requests"][-1][1].split("?")[0] == "/kobo/api/etat", "au réveil : écran actualisé")
 
 # 6. changer de liste
 screen.actions.listes()
@@ -233,10 +259,16 @@ check("Déconnecter cette liseuse" in G.labels(m) and "Fermer Sablier" in G.labe
 print("   chrono : " + m.title.replace("\n", " / "))
 check("Dernier échange" in m.title and "en tout" in m.title and "Wi-Fi" in m.title and "affichage" in m.title, "menu ··· : durées du dernier échange (Wi-Fi, échange, affichage)")
 G.press(m, "Annuler")
+G.later(); screen.actions.terminer()
 screen.actions.menu()
 G.press(G.last("ButtonDialog"), "Fermer Sablier")
 check(PS.pause_auto_suspend is False and G.standby_prevented == 0, "Sablier fermé : mise en veille habituelle rétablie")
-screen.actions.basculer()  # rouvre l'écran (comme une action après fermeture)
+# Sablier fermé puis rouvert ailleurs (KOReader crée une autre instance à l'ouverture d'un livre)
+other = lua.eval("function(ui) return Sablier:new{ ui = ui, path = '" + PLUGIN + "' } end")(ui)
+other.open(other)
+check(server["requests"][-1][1] == "/kobo/api/etat?apres=1798700000123", "rouvert depuis un livre : l'écriture en cours est attendue")
+other.closeMain(other)
+G.later(); screen.actions.basculer()  # rouvre l'écran (comme une action après fermeture)
 screen = G.last("Screen")
 
 # 8. coupure réseau
